@@ -2,88 +2,224 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FreeGuessr - 多人街景對戰 v3</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FreeGuessr - GeoGuessr 精裝對戰版</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
   <style>
+    :root {
+      --gg-bg-dark: #100b24;
+      --gg-bg-mid: #1b133a;
+      --gg-card: rgba(27, 19, 58, 0.92);
+      --gg-green: #22c55e;
+      --gg-green-shadow: #15803d;
+      --gg-purple: #7c3aed;
+      --gg-purple-shadow: #5b21b6;
+      --gg-gold: #facc15;
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
       font-family: "Segoe UI", "Microsoft JhengHei", Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
     }
 
     body, html {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #0f172a;
+      background-color: var(--gg-bg-dark);
       color: #f8fafc;
     }
 
-    button, select, input {
-      font-family: inherit;
+    button, select, input { font-family: inherit; }
+
+    /* GeoGuessr 招牌立體 3D 按鈕 */
+    .btn-primary {
+      background: linear-gradient(180deg, #4ade80 0%, #22c55e 100%);
+      color: #052e16;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.6px;
+      border: none;
+      border-radius: 999px;
+      padding: 11px 20px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--gg-green-shadow), 0 8px 18px rgba(34, 197, 94, 0.3);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 var(--gg-green-shadow);
+    }
+    .btn-primary:disabled {
+      background: #332957;
+      color: #8b82ad;
+      box-shadow: 0 4px 0 #1f1838;
+      cursor: not-allowed;
+      transform: none;
     }
 
-    .btn-primary {
-      background: linear-gradient(135deg, #10b981, #059669);
+    .btn-purple {
+      background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%);
       color: white;
-      font-weight: bold;
+      font-weight: 800;
+      font-style: italic;
       border: none;
-      border-radius: 8px;
-      padding: 10px 16px;
+      border-radius: 999px;
+      padding: 10px 18px;
       cursor: pointer;
-      transition: all 0.15s ease;
+      box-shadow: 0 4px 0 var(--gg-purple-shadow);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
     }
-    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
-    .btn-primary:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; transform: none; }
+    .btn-purple:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-purple:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--gg-purple-shadow); }
 
     .btn-secondary {
-      background: #334155;
+      background: rgba(255, 255, 255, 0.1);
       color: #f8fafc;
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
       padding: 8px 13px;
       cursor: pointer;
-      transition: all 0.15s ease;
+      font-weight: 600;
+      transition: background 0.15s ease;
     }
-    .btn-secondary:hover:not(:disabled) { background: #475569; }
-    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+    .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .btn-blue {
-      background: linear-gradient(135deg, #3b82f6, #2563eb);
-      color: white;
-      font-weight: bold;
-      border: none;
-      border-radius: 8px;
-      padding: 10px 16px;
-      cursor: pointer;
+    /* ================== 2.5D 小人物動畫系統 ================== */
+    .avatar-wrap {
+      position: relative;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
     }
-    .btn-blue:hover { filter: brightness(1.1); }
+    .avatar-svg {
+      overflow: visible;
+      transform-origin: bottom center;
+      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+    }
+    .avatar-shadow {
+      width: 66%;
+      height: 12px;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0.55) 0%, transparent 72%);
+      margin-top: -6px;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
 
-    /* ================== 大廳 & 等待室畫面 ================== */
+    /* 待機呼吸微動 */
+    .anim-idle .avatar-svg { animation: avIdle 2.2s ease-in-out infinite; }
+    @keyframes avIdle {
+      0%, 100% { transform: translateY(0) scaleY(1); }
+      50% { transform: translateY(-3px) scaleY(1.02); }
+    }
+
+    /* 慶祝動作 1：歡呼彈跳 */
+    .anim-jump .avatar-svg { animation: avJump 0.65s cubic-bezier(0.3, 0.8, 0.4, 1) infinite; }
+    .anim-jump .avatar-shadow { animation: avShadowJump 0.65s ease-in-out infinite; }
+    @keyframes avJump {
+      0%, 100% { transform: translateY(0) scale(1.05, 0.94); }
+      45% { transform: translateY(-22px) scale(0.96, 1.05) rotate(-3deg); }
+      60% { transform: translateY(-20px) scale(0.98, 1.04) rotate(3deg); }
+    }
+    @keyframes avShadowJump {
+      0%, 100% { transform: scale(1.05); opacity: 0.7; }
+      50% { transform: scale(0.55); opacity: 0.3; }
+    }
+
+    /* 慶祝動作 2：搖擺熱舞 */
+    .anim-dance .avatar-svg { animation: avDance 0.75s ease-in-out infinite; }
+    @keyframes avDance {
+      0%, 100% { transform: rotate(-7deg) translateX(-4px) scaleY(0.97); }
+      25% { transform: rotate(0deg) translateY(-7px) scaleY(1.03); }
+      50% { transform: rotate(7deg) translateX(4px) scaleY(0.97); }
+      75% { transform: rotate(0deg) translateY(-7px) scaleY(1.03); }
+    }
+
+    /* 慶祝動作 3：裝酷歪頭閃耀 */
+    .anim-flex .avatar-svg { animation: avFlex 1.2s ease-in-out infinite; }
+    .avatar-sparkles {
+      position: absolute;
+      inset: -8px;
+      pointer-events: none;
+      display: none;
+      font-size: 16px;
+    }
+    .anim-flex .avatar-sparkles { display: block; animation: sparklePop 0.9s ease-in-out infinite alternate; }
+    @keyframes avFlex {
+      0%, 100% { transform: rotate(-4deg) scale(1); }
+      50% { transform: rotate(5deg) translateY(-6px) scale(1.06); }
+    }
+    @keyframes sparklePop {
+      from { transform: scale(0.85) rotate(-5deg); opacity: 0.6; }
+      to { transform: scale(1.12) rotate(6deg); opacity: 1; }
+    }
+
+    /* 受傷震動反應 (Duels 扣血) */
+    .anim-hit .avatar-svg { animation: avHit 0.45s ease-in-out 2; filter: drop-shadow(0 0 12px rgba(239,68,68,0.85)); }
+    @keyframes avHit {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px) rotate(-8deg); }
+      75% { transform: translateX(8px) rotate(6deg); }
+    }
+
+    /* ================== 大廳 & 等待室 ================== */
     .full-screen-view {
       position: fixed;
       inset: 0;
-      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
+      background:
+        radial-gradient(circle at 18% 20%, rgba(124, 58, 237, 0.32) 0%, transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(34, 197, 94, 0.22) 0%, transparent 45%),
+        linear-gradient(155deg, #0d081d 0%, #1d1340 60%, #110b26 100%);
       z-index: 1500;
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 16px;
       overflow-y: auto;
     }
 
-    .lobby-card {
-      background: rgba(30, 41, 59, 0.92);
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 16px;
-      padding: 28px;
+    .lobby-shell {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 20px;
+      max-width: 860px;
       width: 100%;
-      max-width: 540px;
-      box-shadow: 0 24px 50px rgba(0,0,0,0.5);
+      margin: auto;
+    }
+
+    .gg-card {
+      background: var(--gg-card);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 24px 55px rgba(0, 0, 0, 0.55);
+    }
+
+    .avatar-pedestal-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(124,58,237,0.22) 0%, rgba(17,12,36,0.9) 100%);
+    }
+
+    .pedestal-disc {
+      width: 150px;
+      height: 26px;
+      background: radial-gradient(ellipse at center, rgba(167, 139, 250, 0.55) 0%, rgba(124, 58, 237, 0.15) 65%, transparent 100%);
+      border-radius: 50%;
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      margin-top: -10px;
+      margin-bottom: 14px;
     }
 
     .lobby-header {
@@ -93,82 +229,55 @@
       margin-bottom: 18px;
     }
 
-    .lobby-title {
-      font-size: 26px;
-      font-weight: 800;
-      background: linear-gradient(90deg, #34d399, #60a5fa);
+    .gg-logo {
+      font-size: 28px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #ffffff 0%, #86efac 60%, #4ade80 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
+      text-shadow: 0 4px 18px rgba(74, 222, 128, 0.25);
     }
 
     .field-label {
       display: block;
-      font-size: 13px;
-      color: #cbd5e1;
+      font-size: 12px;
+      color: #c4b5fd;
       margin-bottom: 6px;
-      font-weight: 600;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
     }
 
     .text-input, .select-input {
       width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid #475569;
-      background: #0f172a;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(12, 8, 28, 0.85);
       color: white;
       font-size: 14px;
+      outline: none;
     }
+    .text-input:focus, .select-input:focus { border-color: #4ade80; }
 
-    .divider {
-      border-top: 1px solid #334155;
-      margin: 18px 0;
-    }
-
-    .join-row {
-      display: flex;
-      gap: 10px;
-      margin-top: 10px;
-    }
+    .divider { border-top: 1px solid rgba(255,255,255,0.12); margin: 16px 0; }
+    .join-row { display: flex; gap: 8px; margin-top: 10px; }
 
     .settings-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 14px 0;
-    }
-
-    .player-list {
-      list-style: none;
-      margin: 12px 0 18px 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .player-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: #0f172a;
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1px solid #334155;
-      font-size: 14px;
-    }
-
-    .color-dot {
-      display: inline-block;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      margin-right: 8px;
+      gap: 10px;
+      margin: 10px 0 14px 0;
     }
 
     .room-code-box {
-      background: #0f172a;
-      border: 2px dashed #34d399;
-      border-radius: 10px;
-      padding: 12px;
+      background: rgba(12, 8, 28, 0.8);
+      border: 2px dashed #4ade80;
+      border-radius: 14px;
+      padding: 12px 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -176,97 +285,190 @@
     }
 
     .room-code-text {
-      font-size: 26px;
-      font-weight: 800;
+      font-size: 28px;
+      font-weight: 900;
       letter-spacing: 5px;
-      color: #34d399;
+      color: #4ade80;
     }
 
-    /* ================== 遊戲主畫面 ================== */
+    /* 等待室舞台 */
+    .waiting-stage {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      background: rgba(12, 8, 28, 0.65);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 16px 12px;
+      margin: 10px 0 18px 0;
+      min-height: 138px;
+    }
+    .stage-player {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 82px;
+    }
+    .stage-name {
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255,255,255,0.1);
+      padding: 3px 8px;
+      border-radius: 999px;
+      max-width: 96px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ================== 衣櫃 Modal ================== */
+    .wardrobe-grid {
+      display: grid;
+      grid-template-columns: 190px 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+    .swatch-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .swatch {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s;
+    }
+    .swatch.active { border-color: white; transform: scale(1.16); box-shadow: 0 0 10px rgba(255,255,255,0.5); }
+
+    .opt-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    .chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: #e2e8f0;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .chip.active { background: #7c3aed; border-color: #c4b5fd; color: white; font-weight: bold; }
+
+    /* ================== 遊戲 HUD (GeoGuessr 斜角風格) ================== */
     #top-bar {
       position: fixed;
       top: 0; left: 0; right: 0;
-      height: 58px;
-      background: rgba(15, 23, 42, 0.9);
-      backdrop-filter: blur(10px);
+      min-height: 60px;
+      background: linear-gradient(180deg, rgba(16, 11, 36, 0.94) 0%, rgba(16, 11, 36, 0.72) 100%);
+      backdrop-filter: blur(8px);
       border-bottom: 1px solid rgba(255, 255, 255, 0.12);
       display: none;
       align-items: center;
       justify-content: space-between;
-      padding: 0 16px;
+      padding: 6px 14px;
       z-index: 1000;
-      gap: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    .stats-group {
+    .gg-hud-skew {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-size: 14px;
-      font-weight: 700;
+      gap: 12px;
+      background: rgba(27, 19, 58, 0.95);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      padding: 6px 16px;
+      border-radius: 10px;
+      transform: skewX(-8deg);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
     }
+    .gg-hud-skew > * { transform: skewX(8deg); }
 
-    .stat-pill {
-      background: rgba(255, 255, 255, 0.08);
-      padding: 5px 11px;
+    .hud-label { font-size: 10px; color: #c4b5fd; font-weight: 700; text-transform: uppercase; }
+    .hud-val { font-size: 15px; font-weight: 900; font-style: italic; color: white; }
+
+    #mult-pill {
+      display: none;
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      padding: 4px 10px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 900;
+      font-style: italic;
     }
 
-    #timer-pill { color: #fbbf24; display: none; }
-    #timer-pill.urgent { color: #f87171; animation: pulse 0.7s infinite alternate; }
-    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+    #timer-pill {
+      display: none;
+      background: rgba(250, 204, 21, 0.18);
+      border: 1px solid #facc15;
+      color: #fde047;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-weight: 900;
+      font-size: 14px;
+    }
+    #timer-pill.urgent {
+      background: #dc2626;
+      border-color: #fca5a5;
+      color: white;
+      animation: pulse 0.5s infinite alternate;
+    }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.09); } }
 
     #live-players-bar {
       display: flex;
-      gap: 6px;
+      gap: 8px;
       overflow-x: auto;
-      max-width: 42vw;
+      max-width: 45vw;
+      padding: 2px 0;
     }
-    .live-pill {
-      font-size: 12px;
-      padding: 4px 9px;
-      border-radius: 999px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      white-space: nowrap;
-    }
-    .live-pill.locked { border-color: #10b981; background: rgba(16, 185, 129, 0.18); }
-    .live-pill.dead { opacity: 0.45; text-decoration: line-through; }
 
-    .controls-group {
+    .live-pill {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 10px;
+      background: rgba(27, 19, 58, 0.85);
+      border: 1px solid rgba(255,255,255,0.15);
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    .live-pill.locked { border-color: #4ade80; background: rgba(34, 197, 94, 0.2); }
+    .live-pill.dead { opacity: 0.4; filter: grayscale(1); }
+
+    .hp-bar-bg {
+      width: 78px;
+      height: 6px;
+      background: #0d081d;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .hp-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.5s ease, background-color 0.3s ease;
     }
 
-    #solo-controls {
-      display: none;
-      align-items: center;
-      gap: 6px;
-    }
+    .controls-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #solo-controls { display: none; align-items: center; gap: 5px; flex-wrap: wrap; }
     #solo-controls select {
-      padding: 6px 8px;
-      border-radius: 7px;
-      background: #1e293b;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: #1b133a;
       color: white;
-      border: 1px solid rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.2);
       font-size: 12px;
     }
 
+    /* ================== 街景主視窗 & 左下角動態指南針 ================== */
     #panorama-container {
       position: fixed;
-      top: 58px; left: 0; right: 0; bottom: 0;
-      background: #020617;
+      top: 60px; left: 0; right: 0; bottom: 0;
+      background: #090614;
       display: none;
     }
 
-    #street-view {
-      width: 100%;
-      height: 100%;
-      transition: filter 0.3s ease;
-    }
+    #street-view { width: 100%; height: 100%; transition: filter 0.3s ease; }
     #street-view.filter-bw { filter: grayscale(100%) contrast(1.1); }
     #street-view.filter-invert { filter: invert(100%) hue-rotate(180deg); }
     #street-view.filter-blur { filter: blur(4px); }
@@ -279,24 +481,90 @@
       cursor: not-allowed;
     }
 
+    #danger-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      box-shadow: inset 0 0 80px rgba(239, 68, 68, 0.9);
+    }
+    #danger-vignette.active { animation: dangerFlash 0.65s infinite alternate; }
+    @keyframes dangerFlash { from { opacity: 0.3; } to { opacity: 0.95; } }
+
+    /* GeoGuessr 招牌左下角懸浮控制鈕 + 指南針 */
+    #sv-hud-bottom-left {
+      position: absolute;
+      bottom: 22px;
+      left: 18px;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .compass-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(16, 11, 36, 0.85);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.15s;
+    }
+    .compass-btn:hover { transform: scale(1.06); border-color: #4ade80; }
+    .compass-needle {
+      width: 36px;
+      height: 36px;
+      transition: transform 0.06s linear;
+    }
+
+    .sv-circle-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sv-circle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(16, 11, 36, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .sv-circle-btn:hover { background: rgba(124, 58, 237, 0.75); }
+
     #spectator-badge {
       position: absolute;
-      top: 14px;
-      left: 50%;
+      top: 14px; left: 50%;
       transform: translateX(-50%);
-      background: rgba(153, 27, 27, 0.9);
-      padding: 8px 16px;
+      background: rgba(185, 28, 28, 0.92);
+      padding: 8px 18px;
       border-radius: 999px;
       font-size: 13px;
       font-weight: bold;
       z-index: 20;
       display: none;
+      white-space: nowrap;
     }
 
     #loading-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(16, 11, 36, 0.9);
       z-index: 50;
       display: none;
       flex-direction: column;
@@ -305,210 +573,377 @@
       gap: 12px;
     }
     .spinner {
-      width: 36px; height: 36px;
+      width: 40px; height: 40px;
       border: 4px solid rgba(255,255,255,0.2);
-      border-top-color: #10b981;
+      border-top-color: #4ade80;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* 右下角小地圖 */
+    /* ================== 小地圖 & 結算畫面 ================== */
     #map-wrapper {
       position: fixed;
-      bottom: 20px; right: 20px;
-      width: 280px; height: 200px;
-      background: #1e293b;
-      border: 2px solid rgba(255, 255, 255, 0.25);
-      border-radius: 12px;
+      bottom: 18px; right: 18px;
+      width: 280px; height: 205px;
+      background: var(--gg-bg-mid);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      border-radius: 16px;
       display: none;
       flex-direction: column;
       overflow: hidden;
       z-index: 1000;
-      opacity: 0.78;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      opacity: 0.85;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
       transition: width 0.22s ease, height 0.22s ease, opacity 0.2s ease;
     }
 
     #map-wrapper.expanded,
     #map-wrapper.pinned {
-      width: 540px;
-      height: 390px;
+      width: 550px;
+      height: 395px;
       opacity: 1;
-      border-color: #10b981;
+      border-color: #4ade80;
     }
 
     #map-wrapper.result-view {
-      top: 74px;
+      top: 72px;
       left: 50%;
       right: auto;
       bottom: auto;
       transform: translateX(-50%);
-      width: 88vw;
-      max-width: 860px;
-      height: 80vh;
+      width: 90vw;
+      max-width: 900px;
+      height: calc(100vh - 88px);
       opacity: 1;
-      border-color: rgba(255, 255, 255, 0.3);
+      border-color: rgba(167, 139, 250, 0.45);
     }
 
     #map-header {
-      background: #0f172a;
-      padding: 6px 10px;
+      background: var(--gg-bg-dark);
+      padding: 6px 12px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-size: 12px;
-      color: #cbd5e1;
-      border-bottom: 1px solid #334155;
+      color: #c4b5fd;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
     }
 
-    #guess-map { flex: 1; width: 100%; background: #aad3df; }
+    #guess-map { flex: 1; width: 100%; background: #a8d1df; min-height: 120px; }
+
+    .leaflet-control-attribution {
+      pointer-events: none !important;
+      font-size: 9px !important;
+      opacity: 0.72;
+    }
 
     #map-footer {
-      padding: 8px;
-      background: #0f172a;
+      padding: 10px;
+      background: var(--gg-bg-dark);
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 44%;
+      max-height: 54%;
       overflow-y: auto;
     }
 
-    #guess-btn { width: 100%; padding: 10px; font-size: 14px; }
+    #guess-btn { width: 100%; padding: 11px; font-size: 14px; }
 
-    #round-result {
-      display: none;
-      text-align: center;
-      padding: 4px;
+    #round-result { display: none; text-align: center; padding: 2px; }
+
+    /* 分數進度條動畫 */
+    .score-progress-wrap {
+      width: 100%;
+      max-width: 360px;
+      height: 10px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 999px;
+      margin: 6px auto 10px auto;
+      overflow: hidden;
     }
+    .score-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #facc15, #4ade80);
+      border-radius: 999px;
+      transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Duels 結算 2.5D 小人物 VS 舞台 */
+    #duels-vs-stage {
+      display: none;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 18px;
+      flex-wrap: wrap;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 12px 10px;
+      margin: 8px 0;
+    }
+    .vs-fighter {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      min-width: 80px;
+      position: relative;
+    }
+    .dmg-pop {
+      font-size: 13px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .dmg-bad { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+    .dmg-win { background: rgba(34, 197, 94, 0.25); color: #86efac; }
 
     #multi-result-table {
       width: 100%;
       border-collapse: collapse;
-      margin: 8px 0 12px 0;
+      margin: 6px 0 10px 0;
       font-size: 13px;
       text-align: left;
     }
     #multi-result-table th, #multi-result-table td {
-      padding: 6px 8px;
-      border-bottom: 1px solid #334155;
+      padding: 6px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
     }
-    #multi-result-table th { color: #94a3b8; font-weight: 600; }
+    #multi-result-table th { color: #c4b5fd; font-weight: 700; }
 
-    /* 彈窗 */
+    /* ================== 頒獎台 & 彈窗 ================== */
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.88);
-      backdrop-filter: blur(6px);
+      background: rgba(9, 6, 20, 0.9);
+      backdrop-filter: blur(8px);
       z-index: 2500;
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 16px;
+      overflow-y: auto;
     }
-    .card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 14px;
-      padding: 26px;
-      max-width: 520px;
-      width: 100%;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
-    }
-    .card h2, .card h1 { margin-bottom: 10px; color: #34d399; text-align: center; }
 
-    #round-breakdown { list-style: none; margin: 16px 0; }
+    .podium-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 12px;
+      margin: 18px 0 14px 0;
+    }
+    .podium-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      max-width: 130px;
+    }
+    .podium-block {
+      width: 100%;
+      border-radius: 12px 12px 0 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 4px;
+      font-weight: 900;
+    }
+    .podium-1 { height: 86px; background: linear-gradient(180deg, #facc15, #ca8a04); color: #422006; }
+    .podium-2 { height: 64px; background: linear-gradient(180deg, #e2e8f0, #94a3b8); color: #0f172a; }
+    .podium-3 { height: 48px; background: linear-gradient(180deg, #fb923c, #c2410c); color: #431407; }
+
+    #round-breakdown { list-style: none; margin: 12px 0; }
     #round-breakdown li {
-      padding: 9px 10px;
-      border-bottom: 1px solid #334155;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
       display: flex;
       justify-content: space-between;
-      font-size: 14px;
+      font-size: 13px;
+    }
+
+    /* 彩帶粒子 */
+    .confetti-piece {
+      position: fixed;
+      width: 9px;
+      height: 14px;
+      top: -20px;
+      z-index: 3500;
+      pointer-events: none;
+      animation: confettiFall linear forwards;
+    }
+    @keyframes confettiFall {
+      to { transform: translateY(105vh) rotate(720deg); opacity: 0.2; }
     }
 
     #error-banner {
       position: fixed;
-      top: 70px; left: 50%;
+      top: 72px; left: 50%;
       transform: translateX(-50%);
       background: #991b1b;
       color: white;
       padding: 14px 20px;
-      border-radius: 10px;
+      border-radius: 12px;
       z-index: 4000;
-      max-width: 580px;
+      max-width: 92vw;
       display: none;
       line-height: 1.5;
     }
 
-    .pin-dot {
-      width: 16px; height: 16px;
-      border: 3px solid white;
-      border-radius: 50%;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
-    }
-    .pin-actual {
-      width: 20px; height: 20px;
-      background: #10b981;
-      border: 3px solid white;
-      border-radius: 50%;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    .color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    .pin-dot { width: 16px; height: 16px; border: 3px solid white; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+    .pin-actual { width: 20px; height: 20px; background: #22c55e; border: 3px solid white; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.7); }
+
+    /* ================== 手機版適配 (<= 768px) ================== */
+    @media (max-width: 768px) {
+      .lobby-shell { grid-template-columns: 1fr; }
+      .wardrobe-grid { grid-template-columns: 1fr; text-align: center; }
+      #top-bar { padding: 6px 10px; gap: 5px; }
+      .gg-hud-skew { padding: 4px 10px; gap: 8px; }
+      .hud-val { font-size: 13px; }
+      #live-players-bar { max-width: 100%; width: 100%; order: 3; }
+      .controls-group { width: 100%; justify-content: space-between; }
+      #panorama-container { top: 102px; }
+      #sv-hud-bottom-left { bottom: 14px; left: 10px; gap: 6px; }
+      .compass-btn { width: 44px; height: 44px; }
+      .sv-circle-btn { width: 30px; height: 30px; font-size: 14px; }
+      #map-wrapper { bottom: 12px; right: 12px; width: 162px; height: 124px; opacity: 0.94; }
+      #map-header-text { display: none; }
+      #map-wrapper.expanded #map-header-text { display: inline; }
+      #map-footer { padding: 5px; }
+      #guess-btn { padding: 7px; font-size: 12px; }
+      #map-wrapper.expanded, #map-wrapper.pinned {
+        right: 10px; bottom: 10px;
+        width: calc(100vw - 20px);
+        height: 55vh;
+        opacity: 1;
+      }
+      #map-wrapper.expanded #guess-btn { padding: 11px; font-size: 14px; }
+      #map-wrapper.result-view { top: 106px; width: 95vw; height: calc(100vh - 118px); }
+      .settings-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
 
-  <!-- ==================== 1. 大廳畫面 ==================== -->
+  <!-- ==================== 1. GeoGuessr 風格大廳 ==================== -->
   <div id="lobby-screen" class="full-screen-view" style="display: flex;">
-    <div class="lobby-card">
-      <div class="lobby-header">
-        <div class="lobby-title">🌍 FreeGuessr</div>
-        <button id="lobby-api-btn" class="btn-secondary" style="font-size: 12px;">⚙️ API Key</button>
+    <div class="lobby-shell">
+      <!-- 左側：2.5D 小人物展示底座 -->
+      <div class="gg-card avatar-pedestal-card">
+        <div style="width:100%; display:flex; justify-content:space-between; align-items:center;">
+          <span class="field-label" style="margin:0;">我的角色</span>
+          <button id="test-emote-btn" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;">✨ 慶祝動作</button>
+        </div>
+
+        <div id="lobby-avatar-slot" style="margin: 18px 0 4px 0;"></div>
+        <div class="pedestal-disc"></div>
+
+        <div style="width: 100%;">
+          <div id="lobby-nick-preview" style="font-weight: 800; font-size: 16px; margin-bottom: 10px;">探險家</div>
+          <button id="open-wardrobe-btn" class="btn-purple" style="width: 100%; font-size: 14px;">
+            👕 自訂造型＆動作
+          </button>
+        </div>
       </div>
 
-      <label class="field-label">你的玩家暱稱</label>
-      <input type="text" id="nickname-input" class="text-input" maxlength="14" placeholder="例如：台北周杰倫" />
+      <!-- 右側：遊玩選項 -->
+      <div class="gg-card">
+        <div class="lobby-header">
+          <div class="gg-logo">FreeGuessr</div>
+          <button id="lobby-api-btn" class="btn-secondary" style="font-size: 12px;">⚙️ API Key</button>
+        </div>
 
-      <div class="divider"></div>
+        <label class="field-label">玩家暱稱</label>
+        <input type="text" id="nickname-input" class="text-input" maxlength="14" placeholder="輸入你的暱稱..." />
 
-      <button id="go-solo-btn" class="btn-secondary" style="width: 100%; padding: 12px; font-size: 15px; margin-bottom: 14px;">
-        🎯 單人自由練習（支援全球／台灣／惡搞濾鏡）
-      </button>
+        <div class="divider"></div>
 
-      <button id="create-room-btn" class="btn-primary" style="width: 100%; padding: 13px; font-size: 16px;">
-        🏠 建立多人對戰房間
-      </button>
+        <button id="go-solo-btn" class="btn-secondary" style="width: 100%; padding: 12px; font-size: 15px; margin-bottom: 12px;">
+          🎯 單人自由練習
+        </button>
 
-      <div class="join-row">
-        <input type="text" id="join-code-input" class="text-input" maxlength="4" placeholder="輸入 4 位數房號 (例: 4829)" style="flex: 1; text-align: center; font-size: 16px; letter-spacing: 3px;" />
-        <button id="join-room-btn" class="btn-blue" style="padding: 10px 22px;">🚪 加入</button>
+        <button id="create-room-btn" class="btn-primary" style="width: 100%; padding: 14px; font-size: 16px;">
+          🏠 建立多人對戰房間
+        </button>
+
+        <div class="join-row">
+          <input type="text" id="join-code-input" class="text-input" maxlength="4" inputmode="numeric" placeholder="輸入 4 位數房號" style="flex: 1; text-align: center; font-size: 16px; letter-spacing: 3px;" />
+          <button id="join-room-btn" class="btn-purple" style="padding: 10px 22px;">🚪 加入</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== 2. 多人等待室 ==================== -->
+  <!-- ==================== 2. 2.5D 小人物換裝衣櫃 ==================== -->
+  <div id="wardrobe-modal" class="modal-overlay">
+    <div class="gg-card" style="max-width: 650px; width: 100%;">
+      <div class="lobby-header" style="margin-bottom: 12px;">
+        <h2 style="font-style: italic; font-weight: 900; color: #c4b5fd;">👕 2.5D 角色衣櫃</h2>
+        <button id="close-wardrobe-btn" class="btn-secondary" style="font-size: 12px;">✕ 關閉</button>
+      </div>
+
+      <div class="wardrobe-grid">
+        <div style="display: flex; flex-direction: column; align-items: center;">
+          <div id="wardrobe-avatar-preview"></div>
+          <div class="pedestal-disc" style="width: 130px;"></div>
+          <button id="wardrobe-preview-emote-btn" class="btn-secondary" style="font-size: 12px; margin-top: 4px;">✨ 預覽慶祝動作</button>
+        </div>
+
+        <div>
+          <label class="field-label">膚色</label>
+          <div class="swatch-row" id="w-skin"></div>
+
+          <label class="field-label">髮型 / 頭飾</label>
+          <div class="opt-chips" id="w-hat"></div>
+
+          <label class="field-label">表情</label>
+          <div class="opt-chips" id="w-face"></div>
+
+          <label class="field-label">服裝款式</label>
+          <div class="opt-chips" id="w-outfit"></div>
+
+          <label class="field-label">服裝配色</label>
+          <div class="swatch-row" id="w-color"></div>
+
+          <label class="field-label">勝利慶祝動作</label>
+          <div class="opt-chips" id="w-emote"></div>
+        </div>
+      </div>
+
+      <button id="save-wardrobe-btn" class="btn-primary" style="width: 100%; margin-top: 14px; padding: 12px;">
+        ✅ 完成換裝
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 多人等待室 ==================== -->
   <div id="waiting-screen" class="full-screen-view">
-    <div class="lobby-card">
+    <div class="gg-card" style="max-width: 600px; width: 100%;">
       <div class="lobby-header">
-        <h2 style="color: #f8fafc;">對戰等待室</h2>
-        <button id="leave-room-btn" class="btn-secondary" style="font-size: 12px;">離開房間</button>
+        <h2 style="font-style: italic; font-weight: 900;">PLAYING LOBBY · 等待室</h2>
+        <button id="leave-room-btn" class="btn-secondary" style="font-size: 12px;">離開</button>
       </div>
 
       <div class="room-code-box">
         <div>
-          <div style="font-size: 12px; color: #94a3b8;">房間代碼</div>
+          <div style="font-size: 11px; color: #c4b5fd; font-weight: 700;">ROOM CODE</div>
           <div class="room-code-text" id="display-room-code">0000</div>
         </div>
-        <button id="copy-invite-btn" class="btn-blue" style="font-size: 13px;">📋 複製邀請連結</button>
+        <button id="copy-invite-btn" class="btn-purple" style="font-size: 13px;">📋 複製房號</button>
       </div>
 
-      <label class="field-label">房間設定（房主可調整）</label>
+      <label class="field-label">玩家舞台 (<span id="player-count">0</span>)</label>
+      <div id="waiting-stage" class="waiting-stage"></div>
+
       <div class="settings-grid">
         <div>
           <label class="field-label" style="font-size:11px;">對戰規則</label>
           <select id="room-gametype" class="select-input">
-            <option value="classic">🏆 經典積分賽 (5回合)</option>
             <option value="duels">⚔️ 血量淘汰賽 (6000 HP)</option>
+            <option value="classic">🏆 經典積分賽 (5回合)</option>
           </select>
         </div>
         <div>
@@ -540,8 +975,8 @@
         </div>
       </div>
 
-      <div style="margin-bottom: 12px;">
-        <label class="field-label" style="font-size:11px;">惡搞視覺濾鏡</label>
+      <div style="margin-bottom: 14px;">
+        <label class="field-label" style="font-size:11px;">惡搞濾鏡</label>
         <select id="room-filter" class="select-input">
           <option value="none">正常畫面</option>
           <option value="bw">黑白模式</option>
@@ -550,24 +985,32 @@
         </select>
       </div>
 
-      <label class="field-label">目前玩家 (<span id="player-count">0</span>)</label>
-      <ul id="waiting-player-list" class="player-list"></ul>
-
-      <button id="host-start-btn" class="btn-primary" style="width: 100%; padding: 13px; font-size: 16px;">
-        🚀 開始對戰！
+      <button id="host-start-btn" class="btn-primary" style="width: 100%; padding: 14px; font-size: 16px;">
+        🚀 START GAME
       </button>
-      <p id="guest-wait-msg" style="text-align: center; color: #94a3b8; font-size: 13px; display: none;">
-        等待房主開始遊戲...
+      <p id="guest-wait-msg" style="text-align: center; color: #c4b5fd; font-size: 13px; display: none;">
+        等待房主按下開始...
       </p>
     </div>
   </div>
 
-  <!-- ==================== 3. 遊戲頂部狀態列 ==================== -->
+  <!-- ==================== 4. 遊戲頂部斜角 HUD ==================== -->
   <div id="top-bar">
-    <div class="stats-group">
-      <span class="stat-pill" id="round-display">回合 1</span>
-      <span class="stat-pill" id="score-display">總分: 0</span>
-      <span class="stat-pill" id="timer-pill">⏱ 15s</span>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <div class="gg-hud-skew">
+        <div>
+          <div class="hud-label">ROUND</div>
+          <div class="hud-val" id="round-display">1 / 5</div>
+        </div>
+        <div style="border-left:1px solid rgba(255,255,255,0.2); height:24px;"></div>
+        <div>
+          <div class="hud-label" id="score-label">SCORE</div>
+          <div class="hud-val" id="score-display">0</div>
+        </div>
+      </div>
+
+      <span id="mult-pill">🔥 x1</span>
+      <span id="timer-pill">⏱ 15s</span>
     </div>
 
     <div id="live-players-bar"></div>
@@ -575,22 +1018,22 @@
     <div class="controls-group">
       <div id="solo-controls">
         <select id="solo-region">
-          <option value="world">🌍 全世界</option>
+          <option value="world">🌍 全球</option>
           <option value="taiwan">🇹🇼 台灣</option>
           <option value="asia">🌏 亞洲</option>
           <option value="europe">🇪🇺 歐洲</option>
           <option value="americas">🌎 美洲</option>
         </select>
         <select id="solo-mode">
-          <option value="move">自由移動</option>
-          <option value="nomove">No Move</option>
+          <option value="move">移動</option>
+          <option value="nomove">NoMove</option>
           <option value="nmpz">NMPZ</option>
         </select>
         <select id="solo-timer">
-          <option value="0">不限時</option>
-          <option value="60">60 秒</option>
-          <option value="30">30 秒</option>
-          <option value="15">15 秒</option>
+          <option value="0">無時限</option>
+          <option value="60">60秒</option>
+          <option value="30">30秒</option>
+          <option value="15">15秒</option>
         </select>
         <select id="solo-filter">
           <option value="none">正常</option>
@@ -599,41 +1042,66 @@
           <option value="blur">模糊</option>
         </select>
       </div>
-      <button id="reset-pos-btn" class="btn-secondary" style="font-size: 12px;">回起點</button>
-      <button id="exit-game-btn" class="btn-secondary" style="font-size: 12px;">回大廳</button>
+      <button id="mute-btn" class="btn-secondary" style="font-size: 12px; padding: 6px 10px;" title="開關音效">🔊</button>
+      <button id="exit-game-btn" class="btn-secondary" style="font-size: 12px; padding: 6px 11px;">大廳</button>
     </div>
   </div>
 
   <div id="error-banner"></div>
 
-  <!-- ==================== 4. 街景區 ==================== -->
+  <!-- ==================== 5. 街景區 & GeoGuessr 左下角指南針 ==================== -->
   <div id="panorama-container">
     <div id="street-view"></div>
     <div id="nmpz-blocker" title="NMPZ 模式：已鎖定移動、轉向與縮放"></div>
+    <div id="danger-vignette"></div>
     <div id="spectator-badge">💀 你已被淘汰，正在觀戰中</div>
+
+    <!-- 左下角動態指南針 & 縮放／回起點 -->
+    <div id="sv-hud-bottom-left">
+      <button id="compass-btn" class="compass-btn" title="點擊面向正北方">
+        <svg id="compass-needle" class="compass-needle" viewBox="0 0 40 40">
+          <polygon points="20,4 25,20 15,20" fill="#ef4444" />
+          <polygon points="20,36 25,20 15,20" fill="#e2e8f0" />
+          <circle cx="20" cy="20" r="3.5" fill="#1e293b" stroke="white" stroke-width="1.5" />
+          <text x="20" y="13" text-anchor="middle" font-size="7" font-weight="900" fill="white">N</text>
+        </svg>
+      </button>
+      <div class="sv-circle-stack">
+        <button id="zoom-in-btn" class="sv-circle-btn" title="放大">+</button>
+        <button id="zoom-out-btn" class="sv-circle-btn" title="縮小">−</button>
+      </div>
+      <button id="reset-pos-btn" class="sv-circle-btn" style="width:40px; height:40px;" title="回到起點">🚩</button>
+    </div>
+
     <div id="loading-overlay">
       <div class="spinner"></div>
-      <div id="loading-text">正在準備街景題目...</div>
+      <div id="loading-text" style="font-weight:700; color:#c4b5fd;">正在尋找街景道路...</div>
     </div>
   </div>
 
-  <!-- ==================== 5. 猜測小地圖 & 回合結算 ==================== -->
+  <!-- ==================== 6. 右下角小地圖 & 結算 ==================== -->
   <div id="map-wrapper">
     <div id="map-header">
-      <span>點擊地圖放置圖釘 (空白鍵送出)</span>
-      <button id="pin-map-btn" class="btn-secondary" style="padding: 2px 7px; font-size: 11px;">📌 釘選</button>
+      <span id="map-header-text">點擊地圖放置圖釘</span>
+      <button id="pin-map-btn" class="btn-secondary" style="padding: 3px 9px; font-size: 11px;">📌 釘選</button>
     </div>
 
     <div id="guess-map"></div>
 
     <div id="map-footer">
-      <button id="guess-btn" class="btn-primary" disabled>請先在地圖上點選位置</button>
+      <button id="guess-btn" class="btn-primary" disabled>PLACE PIN ON MAP</button>
 
       <div id="round-result">
-        <h3 id="result-title" style="color: #34d399; margin-bottom: 4px;">回合結算</h3>
-        <p id="result-subtitle" style="font-size: 13px; color: #cbd5e1; margin-bottom: 8px;"></p>
+        <h3 id="result-title" style="color: #4ade80; font-size: 19px; font-weight: 900; font-style: italic;">+0 PTS</h3>
+        <p id="result-subtitle" style="font-size: 13px; color: #e2e8f0; margin-top: 2px;"></p>
 
-        <!-- 多人結算排行榜 -->
+        <div id="solo-score-bar-wrap" class="score-progress-wrap">
+          <div id="solo-score-bar-fill" class="score-progress-fill"></div>
+        </div>
+
+        <!-- Duels 2.5D 小人物對決結算區 -->
+        <div id="duels-vs-stage"></div>
+
         <table id="multi-result-table" style="display: none;">
           <thead>
             <tr>
@@ -646,50 +1114,54 @@
           <tbody id="multi-result-tbody"></tbody>
         </table>
 
-        <button id="next-round-btn" class="btn-primary" style="width: 100%;">下一回合</button>
-        <p id="wait-host-next-msg" style="display: none; font-size: 12px; color: #94a3b8; margin-top: 6px;">
+        <button id="next-round-btn" class="btn-primary" style="width: 100%; margin-top: 4px;">NEXT ROUND</button>
+        <p id="wait-host-next-msg" style="display: none; font-size: 12px; color: #c4b5fd; margin-top: 6px;">
           等待房主進入下一回合...
         </p>
       </div>
     </div>
   </div>
 
-  <!-- ==================== 6. 遊戲結束總結算 ==================== -->
+  <!-- ==================== 7. 最終頒獎台結算 ==================== -->
   <div id="final-screen" class="modal-overlay">
-    <div class="card">
-      <h1 id="final-title">遊戲結束！</h1>
-      <p id="final-subtitle" style="font-size: 18px; font-weight: bold; text-align: center; margin-top: 6px;"></p>
-      <ul id="round-breakdown"></ul>
-      <div style="display: flex; gap: 10px;">
+    <div class="gg-card" style="max-width: 560px; width: 100%; text-align: center;">
+      <h1 id="final-title" style="font-style: italic; font-weight: 900; color: #facc15;">🏆 GAME OVER</h1>
+      <p id="final-subtitle" style="font-size: 16px; color: #c4b5fd; margin-top: 4px;"></p>
+
+      <!-- 多人頒獎台 -->
+      <div id="final-podium" class="podium-row" style="display: none;"></div>
+
+      <ul id="round-breakdown" style="text-align: left;"></ul>
+
+      <div style="display: flex; gap: 10px; margin-top: 10px;">
         <button id="final-back-lobby-btn" class="btn-secondary" style="flex: 1;">回大廳</button>
-        <button id="play-again-btn" class="btn-primary" style="flex: 2; padding: 12px;">再玩一局</button>
+        <button id="play-again-btn" class="btn-primary" style="flex: 2; padding: 12px;">再戰一局</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== 7. Google API Key 設定視窗 ==================== -->
+  <!-- ==================== 8. Google API Key 設定視窗 ==================== -->
   <div id="api-modal" class="modal-overlay">
-    <div class="card">
-      <h2>⚙️ Google Maps API Key 設定</h2>
+    <div class="gg-card" style="max-width: 480px; width: 100%;">
+      <h2 style="color: #4ade80; margin-bottom: 8px;">⚙️ Google Maps API Key</h2>
       <p style="font-size: 13px; color: #cbd5e1; line-height: 1.6;">
-        請貼上你的 Google <b>Maps JavaScript API</b> 金鑰（只需設定一次，會保存在你的瀏覽器內）。
+        請貼上你的 Google <b>Maps JavaScript API</b> 金鑰（只需設定一次，會保存在瀏覽器內）。
       </p>
       <input type="text" id="api-key-input" class="text-input" style="margin: 12px 0;" placeholder="AIzaSy..." />
       <div style="display: flex; gap: 10px;">
         <button id="close-api-modal-btn" class="btn-secondary" style="flex: 1;">取消</button>
-        <button id="save-api-key-btn" class="btn-primary" style="flex: 2; padding: 10px;">儲存並重新載入</button>
+        <button id="save-api-key-btn" class="btn-primary" style="flex: 2;">儲存並載入</button>
       </div>
     </div>
   </div>
 
-  <!-- Leaflet & Firebase SDK -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
   <script>
     // =========================================================================
-    // 1. Firebase 連線設定（已幫你填好你的專案資訊！）
+    // 1. Firebase 連線設定
     // =========================================================================
     const firebaseConfig = {
       apiKey: "AIzaSyDv7GpwlKWSnKYHC3V9nnFN-ZfCnXmsEBQ",
@@ -706,7 +1178,235 @@
     const db = firebase.database();
 
     // =========================================================================
-    // 2. 全球隨機座標庫
+    // 2. 2.5D 小人物造型系統 (含西裝 & 爆炸頭 & 固定慶祝動作)
+    // =========================================================================
+    const STORAGE_KEY_AVATAR = "geogame_avatar_v1";
+    const AVATAR_OPTIONS = {
+      skins: ["#fbd3b6", "#e0a97d", "#fce7d6", "#a8704c"],
+      hats: [
+        { id: "bucket", label: "探險漁夫帽" },
+        { id: "afro", label: "蓬鬆爆炸頭" },
+        { id: "headphones", label: "電競耳機" },
+        { id: "crown", label: "王者皇冠" },
+        { id: "cap", label: "鴨舌帽" },
+        { id: "catears", label: "可愛貓耳" }
+      ],
+      faces: [
+        { id: "cool", label: "酷墨鏡 😎" },
+        { id: "happy", label: "元氣笑 😄" },
+        { id: "focus", label: "認真眼鏡 🧐" },
+        { id: "cat", label: "貓咪嘴 :3" }
+      ],
+      outfits: [
+        { id: "suit", label: "帥氣西裝" },
+        { id: "hoodie", label: "連帽潮服" },
+        { id: "vest", label: "探險背心" },
+        { id: "jersey", label: "電競戰袍" }
+      ],
+      colors: ["#22c55e", "#3b82f6", "#ef4444", "#a855f7", "#f59e0b", "#ec4899"],
+      emotes: [
+        { id: "jump", label: "🎉 歡呼跳躍" },
+        { id: "dance", label: "💃 搖擺熱舞" },
+        { id: "flex", label: "😎 裝酷閃星" }
+      ]
+    };
+
+    const DEFAULT_AVATAR = {
+      skin: "#fbd3b6",
+      hat: "bucket",
+      face: "cool",
+      outfit: "suit",
+      color: "#3b82f6",
+      emote: "jump"
+    };
+
+    function getMyAvatar() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_AVATAR);
+        return raw ? { ...DEFAULT_AVATAR, ...JSON.parse(raw) } : { ...DEFAULT_AVATAR };
+      } catch (e) {
+        return { ...DEFAULT_AVATAR };
+      }
+    }
+
+    function renderAvatarSVG(cfg, sizePx = 110, animClass = "anim-idle") {
+      const c = { ...DEFAULT_AVATAR, ...(cfg || {}) };
+      const uid = Math.random().toString(36).slice(2, 8);
+
+      // 衣服層
+      let outfitSVG = "";
+      if (c.outfit === "suit") {
+        outfitSVG = `
+          <rect x="33" y="72" width="54" height="44" rx="16" fill="url(#suitGrad_${uid})" />
+          <polygon points="52,72 68,72 60,104" fill="#f8fafc" />
+          <polygon points="57,74 63,74 62,102 60,106 58,102" fill="#ef4444" />
+          <polygon points="48,72 56,92 43,86" fill="#334155" />
+          <polygon points="72,72 64,92 77,86" fill="#334155" />
+          <rect x="65" y="88" width="10" height="3" rx="1.5" fill="${c.color}" />
+        `;
+      } else if (c.outfit === "hoodie") {
+        outfitSVG = `
+          <rect x="33" y="72" width="54" height="44" rx="17" fill="url(#clothGrad_${uid})" />
+          <path d="M44,74 Q60,86 76,74" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="3" stroke-linecap="round"/>
+          <line x1="53" y1="80" x2="53" y2="96" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="67" y1="80" x2="67" y2="96" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round"/>
+        `;
+      } else if (c.outfit === "vest") {
+        outfitSVG = `
+          <rect x="33" y="72" width="54" height="44" rx="16" fill="#f1f5f9" />
+          <path d="M34,74 L52,74 L52,116 L34,116 Z" fill="url(#clothGrad_${uid})" />
+          <path d="M68,74 L86,74 L86,116 L68,116 Z" fill="url(#clothGrad_${uid})" />
+          <rect x="37" y="92" width="11" height="10" rx="2" fill="rgba(0,0,0,0.22)" />
+          <rect x="72" y="92" width="11" height="10" rx="2" fill="rgba(0,0,0,0.22)" />
+        `;
+      } else {
+        outfitSVG = `
+          <rect x="33" y="72" width="54" height="44" rx="16" fill="url(#clothGrad_${uid})" />
+          <polygon points="52,72 68,72 60,83" fill="#0f172a" />
+          <text x="60" y="102" text-anchor="middle" font-size="16" font-weight="900" font-style="italic" fill="rgba(255,255,255,0.85)">1</text>
+        `;
+      }
+
+      // 表情層
+      let faceSVG = "";
+      if (c.face === "cool") {
+        faceSVG = `
+          <rect x="38" y="42" width="19" height="12" rx="4" fill="#0f172a" stroke="#e2e8f0" stroke-width="1.5"/>
+          <rect x="63" y="42" width="19" height="12" rx="4" fill="#0f172a" stroke="#e2e8f0" stroke-width="1.5"/>
+          <line x1="57" y1="47" x2="63" y2="47" stroke="#e2e8f0" stroke-width="2"/>
+          <line x1="41" y1="45" x2="46" y2="51" stroke="rgba(255,255,255,0.5)" stroke-width="2" stroke-linecap="round"/>
+          <line x1="66" y1="45" x2="71" y2="51" stroke="rgba(255,255,255,0.5)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M52,62 Q60,67 69,60" fill="none" stroke="#3f281d" stroke-width="2.5" stroke-linecap="round"/>
+        `;
+      } else if (c.face === "happy") {
+        faceSVG = `
+          <circle cx="48" cy="48" r="4.3" fill="#1e1b4b"/>
+          <circle cx="72" cy="48" r="4.3" fill="#1e1b4b"/>
+          <circle cx="46.5" cy="46.5" r="1.5" fill="white"/>
+          <circle cx="70.5" cy="46.5" r="1.5" fill="white"/>
+          <circle cx="41" cy="56" r="4" fill="rgba(244,63,94,0.35)"/>
+          <circle cx="79" cy="56" r="4" fill="rgba(244,63,94,0.35)"/>
+          <path d="M51,59 Q60,69 69,59 Z" fill="#dc2626" stroke="#3f281d" stroke-width="1.5"/>
+        `;
+      } else if (c.face === "focus") {
+        faceSVG = `
+          <circle cx="48" cy="48" r="8" fill="rgba(255,255,255,0.22)" stroke="#e2e8f0" stroke-width="2"/>
+          <circle cx="72" cy="48" r="8" fill="rgba(255,255,255,0.22)" stroke="#e2e8f0" stroke-width="2"/>
+          <line x1="56" y1="48" x2="64" y2="48" stroke="#e2e8f0" stroke-width="2"/>
+          <circle cx="48" cy="48" r="3" fill="#0f172a"/>
+          <circle cx="72" cy="48" r="3" fill="#0f172a"/>
+          <line x1="54" y1="62" x2="66" y2="62" stroke="#3f281d" stroke-width="2.5" stroke-linecap="round"/>
+        `;
+      } else {
+        faceSVG = `
+          <circle cx="48" cy="48" r="4" fill="#1e1b4b"/>
+          <circle cx="72" cy="48" r="4" fill="#1e1b4b"/>
+          <circle cx="47" cy="46.8" r="1.3" fill="white"/>
+          <circle cx="71" cy="46.8" r="1.3" fill="white"/>
+          <path d="M51,59 Q55,64 60,59 Q65,64 69,59" fill="none" stroke="#3f281d" stroke-width="2.4" stroke-linecap="round"/>
+        `;
+      }
+
+      // 頭飾 / 髮型層（爆炸頭放後面＋前面蓬鬆捲！）
+      let backHair = "";
+      let frontHat = "";
+      if (c.hat === "afro") {
+        backHair = `
+          <g fill="url(#afroGrad_${uid})">
+            <circle cx="60" cy="28" r="24"/>
+            <circle cx="36" cy="36" r="18"/>
+            <circle cx="84" cy="36" r="18"/>
+            <circle cx="32" cy="50" r="13"/>
+            <circle cx="88" cy="50" r="13"/>
+            <circle cx="45" cy="20" r="15"/>
+            <circle cx="75" cy="20" r="15"/>
+          </g>
+        `;
+      } else if (c.hat === "bucket") {
+        frontHat = `
+          <path d="M36,34 Q38,14 60,14 Q82,14 84,34 Z" fill="#ca8a04"/>
+          <ellipse cx="60" cy="34" rx="34" ry="7" fill="#eab308" stroke="#a16207" stroke-width="1.5"/>
+          <path d="M37,30 Q60,34 83,30" fill="none" stroke="#166534" stroke-width="4"/>
+        `;
+      } else if (c.hat === "headphones") {
+        frontHat = `
+          <path d="M32,48 Q32,14 60,14 Q88,14 88,48" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>
+          <rect x="25" y="38" width="11" height="22" rx="5" fill="${c.color}" stroke="#0f172a" stroke-width="2"/>
+          <rect x="84" y="38" width="11" height="22" rx="5" fill="${c.color}" stroke="#0f172a" stroke-width="2"/>
+        `;
+      } else if (c.hat === "crown") {
+        frontHat = `
+          <polygon points="39,30 43,12 52,22 60,8 68,22 77,12 81,30" fill="url(#goldGrad_${uid})" stroke="#b45309" stroke-width="1.5" stroke-linejoin="round"/>
+          <circle cx="60" cy="23" r="2.6" fill="#ef4444"/>
+        `;
+      } else if (c.hat === "cap") {
+        frontHat = `
+          <path d="M36,34 Q38,14 60,14 Q82,14 84,34 Z" fill="${c.color}"/>
+          <path d="M60,29 L96,33 Q92,38 60,35 Z" fill="#0f172a"/>
+        `;
+      } else if (c.hat === "catears") {
+        frontHat = `
+          <polygon points="36,34 39,12 52,26" fill="#334155" stroke="#1e293b" stroke-width="1.5"/>
+          <polygon points="40,30 41,17 49,26" fill="#f472b6"/>
+          <polygon points="84,34 81,12 68,26" fill="#334155" stroke="#1e293b" stroke-width="1.5"/>
+          <polygon points="80,30 79,17 71,26" fill="#f472b6"/>
+        `;
+      }
+
+      return `
+        <div class="avatar-wrap ${animClass}" style="width:${sizePx}px;">
+          <div class="avatar-sparkles">✨ ⭐ ✨</div>
+          <svg class="avatar-svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 120 120">
+            <defs>
+              <radialGradient id="skinGrad_${uid}" cx="38%" cy="32%" r="65%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+                <stop offset="40%" stop-color="${c.skin}"/>
+                <stop offset="100%" stop-color="#000000" stop-opacity="0.22"/>
+              </radialGradient>
+              <linearGradient id="clothGrad_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="${c.color}"/>
+                <stop offset="100%" stop-color="#0f172a" stop-opacity="0.55"/>
+              </linearGradient>
+              <linearGradient id="suitGrad_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#334155"/>
+                <stop offset="100%" stop-color="#0f172a"/>
+              </linearGradient>
+              <radialGradient id="afroGrad_${uid}" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#475569"/>
+                <stop offset="50%" stop-color="#1e293b"/>
+                <stop offset="100%" stop-color="#090d16"/>
+              </radialGradient>
+              <linearGradient id="goldGrad_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#fef08a"/>
+                <stop offset="100%" stop-color="#eab308"/>
+              </linearGradient>
+            </defs>
+
+            ${backHair}
+
+            <!-- 左右立體小手 -->
+            <ellipse cx="27" cy="88" rx="7" ry="11" fill="${c.skin}" transform="rotate(14 27 88)" />
+            <ellipse cx="93" cy="88" rx="7" ry="11" fill="${c.skin}" transform="rotate(-14 93 88)" />
+
+            <!-- 身體與服裝 -->
+            ${outfitSVG}
+
+            <!-- 2.5D 漸層立體頭部 -->
+            <circle cx="60" cy="49" r="24" fill="${c.skin}" />
+            <circle cx="60" cy="49" r="24" fill="url(#skinGrad_${uid})" />
+            <!-- 頭部高光 -->
+            <ellipse cx="50" cy="36" rx="8" ry="4" fill="rgba(255,255,255,0.28)" transform="rotate(-20 50 36)"/>
+
+            ${faceSVG}
+            ${frontHat}
+          </svg>
+          <div class="avatar-shadow"></div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 3. 全球隨機座標庫
     // =========================================================================
     const LOCATION_POOL = [
       { name: "台灣北部", region: "taiwan", mapScaleKm: 400, boxes: [[24.92, 25.18, 121.25, 121.75], [24.75, 24.95, 120.95, 121.30]] },
@@ -761,49 +1461,64 @@
     const STORAGE_KEY_NICK = "geogame_nickname";
     const SOLO_TOTAL_ROUNDS = 5;
 
-    // 使用 sessionStorage 讓同一台電腦開兩個分頁也能變成「兩個不同玩家」測試！
     let myPlayerId = sessionStorage.getItem("geogame_player_id");
     if (!myPlayerId) {
       myPlayerId = "p_" + Math.random().toString(36).slice(2, 10);
       sessionStorage.setItem("geogame_player_id", myPlayerId);
     }
 
-    // 共用引擎變數
-    let googleReady = false;
-    let panorama = null;
-    let streetViewService = null;
-    let guessMap = null;
-    let resultLayers = [];
-    let guessMarker = null;
-    let playerGuess = null;
-    let startPanoId = null;
+    // 音效 & 彩帶
+    let audioCtx = null;
+    let isMuted = false;
+    function playTone(freq, duration = 0.08, type = "sine", vol = 0.12) {
+      if (isMuted) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
 
-    // 遊戲模式狀態 ("lobby" | "solo" | "multi")
-    let appMode = "lobby";
-    let timerInterval = null;
+    function launchConfetti(count = 45) {
+      const colors = ["#4ade80", "#facc15", "#60a5fa", "#f472b6", "#a78bfa", "#fb923c"];
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement("div");
+        el.className = "confetti-piece";
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.background = colors[Math.floor(Math.random() * colors.length)];
+        el.style.animationDuration = (1.6 + Math.random() * 1.5) + "s";
+        el.style.animationDelay = (Math.random() * 0.4) + "s";
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+      }
+    }
 
-    // 單人模式狀態
-    let soloRound = 0;
-    let soloTotalScore = 0;
-    let soloHistory = [];
-    let soloLocationName = "";
-    let soloMapScaleKm = 14916;
-    let soloActualLatLng = null;
-    let soloRoundFinished = false;
-    let soloSearchToken = 0;
-    let soloTimeRemaining = 0;
+    // 引擎與狀態
+    let googleReady = false, panorama = null, streetViewService = null;
+    let guessMap = null, resultLayers = [], guessMarker = null, playerGuess = null, startPanoId = null;
+    let appMode = "lobby", timerInterval = null, lastBeepSecond = -1;
+    let currentViewMode = "move";
 
-    // 多人模式狀態
-    let currentRoomCode = null;
-    let currentRoomRef = null;
-    let currentRoomData = null;
-    let renderedStateKey = "";
-    let finalizedRoundKey = "";
-    let multiGuessSubmitted = false;
+    let soloRound = 0, soloTotalScore = 0, soloHistory = [];
+    let soloLocationName = "", soloMapScaleKm = 14916, soloActualLatLng = null;
+    let soloRoundFinished = false, soloSearchToken = 0, soloTimeRemaining = 0;
+
+    let currentRoomCode = null, currentRoomRef = null, currentRoomData = null;
+    let renderedStateKey = "", finalizedRoundKey = "", multiGuessSubmitted = false;
 
     // UI 元素
     const lobbyScreen = document.getElementById("lobby-screen");
     const waitingScreen = document.getElementById("waiting-screen");
+    const wardrobeModal = document.getElementById("wardrobe-modal");
     const topBar = document.getElementById("top-bar");
     const panoramaContainer = document.getElementById("panorama-container");
     const mapWrapper = document.getElementById("map-wrapper");
@@ -813,13 +1528,17 @@
 
     const nicknameInput = document.getElementById("nickname-input");
     const roundDisplay = document.getElementById("round-display");
+    const scoreLabel = document.getElementById("score-label");
     const scoreDisplay = document.getElementById("score-display");
+    const multPill = document.getElementById("mult-pill");
     const timerPill = document.getElementById("timer-pill");
+    const dangerVignette = document.getElementById("danger-vignette");
     const livePlayersBar = document.getElementById("live-players-bar");
     const soloControls = document.getElementById("solo-controls");
 
     const streetViewEl = document.getElementById("street-view");
     const nmpzBlocker = document.getElementById("nmpz-blocker");
+    const compassNeedle = document.getElementById("compass-needle");
     const spectatorBadge = document.getElementById("spectator-badge");
     const loadingOverlay = document.getElementById("loading-overlay");
 
@@ -828,21 +1547,31 @@
     const roundResultDiv = document.getElementById("round-result");
     const resultTitle = document.getElementById("result-title");
     const resultSubtitle = document.getElementById("result-subtitle");
+    const soloScoreBarWrap = document.getElementById("solo-score-bar-wrap");
+    const soloScoreBarFill = document.getElementById("solo-score-bar-fill");
+    const duelsVsStage = document.getElementById("duels-vs-stage");
     const multiResultTable = document.getElementById("multi-result-table");
     const multiResultTbody = document.getElementById("multi-result-tbody");
     const nextRoundBtn = document.getElementById("next-round-btn");
     const waitHostNextMsg = document.getElementById("wait-host-next-msg");
 
-    // -------------------------------------------------------------------------
-    // 初始化 Google & Leaflet
-    // -------------------------------------------------------------------------
+    const isMobileView = () => window.matchMedia("(max-width: 768px)").matches;
+
+    function updateMapButtonText() {
+      if (isMobileView()) {
+        pinMapBtn.textContent = mapWrapper.classList.contains("expanded") ? "✕ 縮小" : "🔍 放大";
+      } else {
+        pinMapBtn.textContent = mapWrapper.classList.contains("pinned") ? "📌 已釘選" : "📌 釘選";
+      }
+    }
+
     function showError(msg) {
       errorBanner.innerHTML = msg;
       errorBanner.style.display = "block";
     }
 
     window.gm_authFailure = function () {
-      showError("<strong>Google API 金鑰驗證失敗：</strong>請點 ⚙️ API Key 檢查金鑰，並確認已啟用帳單與網站限制。");
+      showError("<strong>Google API 金鑰驗證失敗：</strong>請點 ⚙️ API Key 檢查金鑰，並確認網站限制。");
     };
 
     function refreshMapSize() {
@@ -851,72 +1580,184 @@
       setTimeout(() => guessMap.invalidateSize(), 240);
     }
 
+    function normalizeLng(lng) {
+      return ((((lng + 180) % 360) + 360) % 360) - 180;
+    }
+
+    function closestWrappedLng(targetLng, refLng) {
+      let lng = normalizeLng(targetLng);
+      while (lng - refLng > 180) lng -= 360;
+      while (lng - refLng < -180) lng += 360;
+      return lng;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. 初始化大廳展示與衣櫃互動
+    // -------------------------------------------------------------------------
+    let tempAvatar = getMyAvatar();
+
+    function refreshLobbyAvatar(anim = "anim-idle") {
+      const myAv = getMyAvatar();
+      document.getElementById("lobby-avatar-slot").innerHTML = renderAvatarSVG(myAv, 132, anim);
+      const nick = nicknameInput.value.trim() || "探險家";
+      document.getElementById("lobby-nick-preview").textContent = nick;
+    }
+
+    function renderWardrobeUI(anim = "anim-idle") {
+      document.getElementById("wardrobe-avatar-preview").innerHTML = renderAvatarSVG(tempAvatar, 140, anim);
+
+      const renderSwatches = (id, list, key) => {
+        const el = document.getElementById(id);
+        el.innerHTML = "";
+        list.forEach(color => {
+          const btn = document.createElement("div");
+          btn.className = "swatch " + (tempAvatar[key] === color ? "active" : "");
+          btn.style.background = color;
+          btn.onclick = () => { tempAvatar[key] = color; renderWardrobeUI(); };
+          el.appendChild(btn);
+        });
+      };
+
+      const renderChips = (id, list, key, playEmote = false) => {
+        const el = document.getElementById(id);
+        el.innerHTML = "";
+        list.forEach(item => {
+          const btn = document.createElement("button");
+          btn.className = "chip " + (tempAvatar[key] === item.id ? "active" : "");
+          btn.textContent = item.label;
+          btn.onclick = () => {
+            tempAvatar[key] = item.id;
+            renderWardrobeUI(playEmote ? "anim-" + item.id : "anim-idle");
+          };
+          el.appendChild(btn);
+        });
+      };
+
+      renderSwatches("w-skin", AVATAR_OPTIONS.skins, "skin");
+      renderChips("w-hat", AVATAR_OPTIONS.hats, "hat");
+      renderChips("w-face", AVATAR_OPTIONS.faces, "face");
+      renderChips("w-outfit", AVATAR_OPTIONS.outfits, "outfit");
+      renderSwatches("w-color", AVATAR_OPTIONS.colors, "color");
+      renderChips("w-emote", AVATAR_OPTIONS.emotes, "emote", true);
+    }
+
+    document.getElementById("test-emote-btn").addEventListener("click", () => {
+      const av = getMyAvatar();
+      refreshLobbyAvatar("anim-" + av.emote);
+      playTone(660, 0.1, "sine", 0.1);
+      setTimeout(() => refreshLobbyAvatar("anim-idle"), 2100);
+    });
+
+    document.getElementById("open-wardrobe-btn").addEventListener("click", () => {
+      tempAvatar = getMyAvatar();
+      renderWardrobeUI();
+      wardrobeModal.style.display = "flex";
+    });
+
+    document.getElementById("wardrobe-preview-emote-btn").addEventListener("click", () => {
+      renderWardrobeUI("anim-" + tempAvatar.emote);
+    });
+
+    document.getElementById("close-wardrobe-btn").addEventListener("click", () => {
+      wardrobeModal.style.display = "none";
+    });
+
+    document.getElementById("save-wardrobe-btn").addEventListener("click", () => {
+      localStorage.setItem(STORAGE_KEY_AVATAR, JSON.stringify(tempAvatar));
+      wardrobeModal.style.display = "none";
+      refreshLobbyAvatar("anim-" + tempAvatar.emote);
+      setTimeout(() => refreshLobbyAvatar("anim-idle"), 1600);
+    });
+
+    nicknameInput.addEventListener("input", () => {
+      document.getElementById("lobby-nick-preview").textContent = nicknameInput.value.trim() || "探險家";
+    });
+
+    // -------------------------------------------------------------------------
+    // 5. 初始化 Leaflet 小地圖 & Google 街景與動態指南針
+    // -------------------------------------------------------------------------
     function initLeafletMap() {
       if (guessMap) return;
-        guessMap = L.map("guess-map", {
+      guessMap = L.map("guess-map", {
         center: [20, 0],
         zoom: 1,
         minZoom: 1,
-        maxBounds: [[-85, -180], [85, 180]],
+        worldCopyJump: true,
+        maxBounds: [[-85, -Infinity], [85, Infinity]],
         maxBoundsViscosity: 1.0
-    });
+      });
 
-    // 換成國界清楚、對比度高的 Esri 世界街道圖（一樣免費免 Key）
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
         attribution: "Tiles &copy; Esri",
-        maxZoom: 19,
-        noWrap: true
-    }).addTo(guessMap);
+        maxZoom: 19
+      }).addTo(guessMap);
 
-    guessMap.on("click", function (e) {
+      guessMap.on("click", function (e) {
         if (appMode === "solo" && soloRoundFinished) return;
         if (appMode === "multi") {
-        if (!currentRoomData || currentRoomData.phase !== "playing" || multiGuessSubmitted) return;
-        const me = currentRoomData.players && currentRoomData.players[myPlayerId];
-        if (currentRoomData.settings.gameType === "duels" && me && me.hp <= 0) return;
+          if (!currentRoomData || currentRoomData.phase !== "playing" || multiGuessSubmitted) return;
+          const me = currentRoomData.players && currentRoomData.players[myPlayerId];
+          if (currentRoomData.settings.gameType === "duels" && me && me.hp <= 0) return;
         }
 
-        // 強制把經緯度鎖在標準單一地球 [-180, 180] 內，絕不會跨地球連線
+        if (isMobileView() && !mapWrapper.classList.contains("expanded") && !mapWrapper.classList.contains("result-view")) {
+          mapWrapper.classList.add("expanded");
+          updateMapButtonText();
+          refreshMapSize();
+          return;
+        }
+
         const cleanLat = Math.max(-85, Math.min(85, e.latlng.lat));
-        const cleanLng = ((((e.latlng.lng + 180) % 360) + 360) % 360) - 180;
-        const cleanLatLng = L.latLng(cleanLat, cleanLng);
+        const cleanLng = normalizeLng(e.latlng.lng);
+        const visualLng = closestWrappedLng(cleanLng, guessMap.getCenter().lng);
+        const visualLatLng = L.latLng(cleanLat, visualLng);
 
         playerGuess = { lat: cleanLat, lng: cleanLng };
-        const myColor = (appMode === "multi" && currentRoomData?.players?.[myPlayerId]?.color) || "#3b82f6";
+        const myColor = (appMode === "multi" && currentRoomData?.players?.[myPlayerId]?.color) || "#22c55e";
 
         if (guessMarker) {
-        guessMarker.setLatLng(cleanLatLng);
+          guessMarker.setLatLng(visualLatLng);
         } else {
-        const icon = L.divIcon({
+          const icon = L.divIcon({
             className: "",
             html: `<div class="pin-dot" style="background:${myColor};"></div>`,
-            iconSize: [16, 16],
-            iconAnchor: [8, 8]
-        });
-        guessMarker = L.marker(cleanLatLng, { icon }).addTo(guessMap);
+            iconSize: [16, 16], iconAnchor: [8, 8]
+          });
+          guessMarker = L.marker(visualLatLng, { icon }).addTo(guessMap);
         }
 
+        playTone(620, 0.05, "sine", 0.08);
         guessBtn.disabled = false;
-        guessBtn.textContent = "鎖定猜測 (空白鍵)";
-    });
+        guessBtn.textContent = isMobileView() ? "GUESS!" : "GUESS! (空白鍵)";
+      });
 
       mapWrapper.addEventListener("mouseenter", () => {
-        if (mapWrapper.classList.contains("result-view")) return;
+        if (isMobileView() || mapWrapper.classList.contains("result-view")) return;
         mapWrapper.classList.add("expanded");
         refreshMapSize();
       });
       mapWrapper.addEventListener("mouseleave", () => {
-        if (mapWrapper.classList.contains("result-view")) return;
+        if (isMobileView() || mapWrapper.classList.contains("result-view")) return;
         mapWrapper.classList.remove("expanded");
         refreshMapSize();
       });
 
       pinMapBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const pinned = mapWrapper.classList.toggle("pinned");
-        pinMapBtn.textContent = pinned ? "📌 已釘選" : "📌 釘選";
+        if (isMobileView()) mapWrapper.classList.toggle("expanded");
+        else mapWrapper.classList.toggle("pinned");
+        updateMapButtonText();
         refreshMapSize();
       });
+
+      document.addEventListener("pointerdown", (e) => {
+        if (mapWrapper.classList.contains("result-view")) return;
+        if (!mapWrapper.contains(e.target) && mapWrapper.classList.contains("expanded")) {
+          mapWrapper.classList.remove("expanded");
+          updateMapButtonText();
+          refreshMapSize();
+        }
+      }, true);
     }
 
     window.initGame = function () {
@@ -928,13 +1769,38 @@
         fullscreenControl: false,
         motionTracking: false,
         motionTrackingControl: false,
-        enableCloseButton: false
+        enableCloseButton: false,
+        panControl: false,
+        zoomControl: false
       });
+
+      // 即時旋轉左下角 GeoGuessr 指南針！
+      panorama.addListener("pov_changed", () => {
+        const heading = panorama.getPov().heading || 0;
+        compassNeedle.style.transform = `rotate(${-heading}deg)`;
+      });
+
       initLeafletMap();
     };
 
+    document.getElementById("compass-btn").addEventListener("click", () => {
+      if (!panorama || currentViewMode === "nmpz") return;
+      const pov = panorama.getPov();
+      panorama.setPov({ heading: 0, pitch: pov.pitch || 0 });
+    });
+
+    document.getElementById("zoom-in-btn").addEventListener("click", () => {
+      if (!panorama || currentViewMode === "nmpz") return;
+      panorama.setZoom(Math.min(4, (panorama.getZoom() || 0) + 0.8));
+    });
+
+    document.getElementById("zoom-out-btn").addEventListener("click", () => {
+      if (!panorama || currentViewMode === "nmpz") return;
+      panorama.setZoom(Math.max(0, (panorama.getZoom() || 0) - 0.8));
+    });
+
     // -------------------------------------------------------------------------
-    // 工具函式：距離、計分、隨機街景搜尋
+    // 6. 工具函式
     // -------------------------------------------------------------------------
     function clearMapOverlays() {
       if (guessMarker) { guessMap.removeLayer(guessMarker); guessMarker = null; }
@@ -957,15 +1823,16 @@
     }
 
     function applyModeAndFilter(mode, filter) {
+      currentViewMode = mode;
       if (panorama) {
         if (mode === "move") {
-          panorama.setOptions({ linksControl: true, clickToGo: true, panControl: true, scrollwheel: true });
+          panorama.setOptions({ linksControl: true, clickToGo: true, scrollwheel: true });
           nmpzBlocker.style.display = "none";
         } else if (mode === "nomove") {
-          panorama.setOptions({ linksControl: false, clickToGo: false, panControl: true, scrollwheel: true });
+          panorama.setOptions({ linksControl: false, clickToGo: false, scrollwheel: true });
           nmpzBlocker.style.display = "none";
         } else {
-          panorama.setOptions({ linksControl: false, clickToGo: false, panControl: false, scrollwheel: false });
+          panorama.setOptions({ linksControl: false, clickToGo: false, scrollwheel: false });
           nmpzBlocker.style.display = "block";
         }
       }
@@ -1033,6 +1900,8 @@
     function clearTimer() {
       if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
       timerPill.classList.remove("urgent");
+      dangerVignette.classList.remove("active");
+      lastBeepSecond = -1;
     }
 
     function showGameplayUI(isSolo) {
@@ -1044,7 +1913,9 @@
       mapWrapper.style.display = "flex";
       soloControls.style.display = isSolo ? "flex" : "none";
       livePlayersBar.style.display = isSolo ? "none" : "flex";
+      multPill.style.display = "none";
       spectatorBadge.style.display = "none";
+      updateMapButtonText();
       google.maps.event.trigger(panorama, "resize");
       refreshMapSize();
     }
@@ -1053,9 +1924,7 @@
       clearTimer();
       if (currentRoomRef) {
         currentRoomRef.off();
-        if (currentRoomCode) {
-          db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`).remove();
-        }
+        if (currentRoomCode) db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`).remove();
         currentRoomRef = null;
         currentRoomCode = null;
         currentRoomData = null;
@@ -1067,20 +1936,19 @@
       waitingScreen.style.display = "none";
       finalScreen.style.display = "none";
       lobbyScreen.style.display = "flex";
-      history.replaceState(null, "", location.pathname);
+      refreshLobbyAvatar();
     }
 
     // =========================================================================
-    // 3. 單人模式邏輯
+    // 7. 單人模式
     // =========================================================================
     function startSoloGame() {
       if (!googleReady) return openApiModal();
       appMode = "solo";
       showGameplayUI(true);
-      soloRound = 0;
-      soloTotalScore = 0;
-      soloHistory = [];
-      scoreDisplay.textContent = "總分: 0";
+      soloRound = 0; soloTotalScore = 0; soloHistory = [];
+      scoreLabel.textContent = "SCORE";
+      scoreDisplay.textContent = "0";
       loadSoloRound();
     }
 
@@ -1088,13 +1956,15 @@
       clearTimer();
       soloRoundFinished = false;
       playerGuess = null;
-      roundDisplay.textContent = `回合 ${soloRound + 1} / ${SOLO_TOTAL_ROUNDS}`;
+      roundDisplay.textContent = `${soloRound + 1} / 5`;
 
-      mapWrapper.classList.remove("result-view", "expanded");
+      mapWrapper.classList.remove("result-view", "expanded", "pinned");
+      updateMapButtonText();
       guessBtn.style.display = "block";
       guessBtn.disabled = true;
-      guessBtn.textContent = "請先在地圖上點選位置";
+      guessBtn.textContent = "PLACE PIN ON MAP";
       roundResultDiv.style.display = "none";
+      duelsVsStage.style.display = "none";
       multiResultTable.style.display = "none";
       waitHostNextMsg.style.display = "none";
       nextRoundBtn.style.display = "block";
@@ -1136,7 +2006,11 @@
       timerInterval = setInterval(() => {
         soloTimeRemaining--;
         timerPill.textContent = `⏱ ${soloTimeRemaining}s`;
-        if (soloTimeRemaining <= 10) timerPill.classList.add("urgent");
+        if (soloTimeRemaining <= 5 && soloTimeRemaining > 0) {
+          timerPill.classList.add("urgent");
+          dangerVignette.classList.add("active");
+          playTone(880, 0.07, "triangle", 0.1);
+        }
         if (soloTimeRemaining <= 0) { clearTimer(); submitSoloGuess(true); }
       }, 1000);
     }
@@ -1154,12 +2028,14 @@
       if (playerGuess) {
         distKm = getDistanceKm(playerGuess.lat, playerGuess.lng, soloActualLatLng.lat, soloActualLatLng.lng);
         pts = calculateScore(distKm, soloMapScaleKm);
-        const line = L.polyline([[playerGuess.lat, playerGuess.lng], [soloActualLatLng.lat, soloActualLatLng.lng]], { color: "#0f172a", weight: 3, dashArray: "6,6" }).addTo(guessMap);
+        const mergedLng = closestWrappedLng(playerGuess.lng, soloActualLatLng.lng);
+        if (guessMarker) guessMarker.setLatLng([playerGuess.lat, mergedLng]);
+        const line = L.polyline([[playerGuess.lat, mergedLng], [soloActualLatLng.lat, soloActualLatLng.lng]], { color: "#1b133a", weight: 3, dashArray: "6,6" }).addTo(guessMap);
         resultLayers.push(line);
       }
 
       soloTotalScore += pts;
-      scoreDisplay.textContent = `總分: ${soloTotalScore.toLocaleString()}`;
+      scoreDisplay.textContent = soloTotalScore.toLocaleString();
       soloHistory.push({ name: soloLocationName, dist: playerGuess ? distKm : null, pts });
 
       mapWrapper.classList.remove("expanded", "pinned");
@@ -1168,25 +2044,28 @@
 
       setTimeout(() => {
         guessMap.invalidateSize();
-        if (resultLayers.length > 1) {
-          guessMap.fitBounds(resultLayers[1].getBounds(), { padding: [55, 55] });
-        } else {
-          guessMap.setView([soloActualLatLng.lat, soloActualLatLng.lng], 5);
-        }
+        if (resultLayers.length > 1) guessMap.fitBounds(resultLayers[1].getBounds(), { padding: [50, 50] });
+        else guessMap.setView([soloActualLatLng.lat, soloActualLatLng.lng], 5);
       }, 240);
 
-      resultTitle.textContent = `+${pts.toLocaleString()} 分`;
+      resultTitle.textContent = `+${pts.toLocaleString()} PTS`;
       resultSubtitle.textContent = playerGuess
         ? `距離「${soloLocationName}」目標 ${distKm < 1 ? Math.round(distKm * 1000) + " 公尺" : distKm.toFixed(1) + " 公里"}`
         : `時間到未作答！正確位置：${soloLocationName}`;
 
+      soloScoreBarWrap.style.display = "block";
+      soloScoreBarFill.style.width = "0%";
+      setTimeout(() => { soloScoreBarFill.style.width = `${(pts / 5000) * 100}%`; }, 80);
+
+      if (pts >= 4500) launchConfetti(35);
+
       guessBtn.style.display = "none";
       roundResultDiv.style.display = "block";
-      nextRoundBtn.textContent = soloRound + 1 < SOLO_TOTAL_ROUNDS ? "下一回合 (空白鍵)" : "查看總結算";
+      nextRoundBtn.textContent = soloRound + 1 < SOLO_TOTAL_ROUNDS ? "NEXT ROUND" : "VIEW RESULTS";
     }
 
     // =========================================================================
-    // 4. 多人對戰邏輯 (Firebase Realtime Database)
+    // 8. 多人對戰模式
     // =========================================================================
     function getMyNickname() {
       let nick = nicknameInput.value.trim();
@@ -1199,29 +2078,15 @@
       if (!googleReady) return openApiModal();
       const nick = getMyNickname();
       const code = String(Math.floor(1000 + Math.random() * 9000));
-      const ref = db.ref("rooms/" + code);
-
-      await ref.set({
+      await db.ref("rooms/" + code).set({
         hostId: myPlayerId,
         phase: "waiting",
         roundIndex: 0,
-        settings: {
-          gameType: "classic",
-          region: "world",
-          mode: "move",
-          timer: "rush15",
-          filter: "none"
-        },
+        settings: { gameType: "duels", region: "world", mode: "move", timer: "rush15", filter: "none" },
         players: {
-          [myPlayerId]: {
-            name: nick,
-            color: PLAYER_COLORS[0],
-            score: 0,
-            hp: 6000
-          }
+          [myPlayerId]: { name: nick, color: PLAYER_COLORS[0], score: 0, hp: 6000, avatar: getMyAvatar() }
         }
       });
-
       enterRoom(code);
     }
 
@@ -1229,9 +2094,8 @@
       if (!googleReady) return openApiModal();
       code = code.trim();
       if (code.length !== 4) return alert("請輸入 4 位數房號！");
-
       const snap = await db.ref("rooms/" + code).once("value");
-      if (!snap.exists()) return alert("找不到這個房間！請確認房號是否正確。");
+      if (!snap.exists()) return alert("找不到這個房間！");
       const data = snap.val();
       if (data.phase !== "waiting") return alert("這個房間已經開始遊戲了！");
 
@@ -1241,9 +2105,9 @@
         name: getMyNickname(),
         color: players[myPlayerId]?.color || PLAYER_COLORS[colorIdx],
         score: 0,
-        hp: 6000
+        hp: 6000,
+        avatar: getMyAvatar()
       });
-
       enterRoom(code);
     }
 
@@ -1252,8 +2116,6 @@
       currentRoomCode = code;
       renderedStateKey = "";
       finalizedRoundKey = "";
-      history.replaceState(null, "", `?room=${code}`);
-
       lobbyScreen.style.display = "none";
       waitingScreen.style.display = "flex";
       document.getElementById("display-room-code").textContent = code;
@@ -1263,17 +2125,19 @@
       currentRoomRef.on("value", handleRoomUpdate);
     }
 
+    function getDuelsMultiplier(roundIdx) {
+      if (roundIdx < 2) return 1;
+      if (roundIdx === 2) return 1.5;
+      if (roundIdx === 3) return 2;
+      return 2.5;
+    }
+
     function handleRoomUpdate(snapshot) {
       const room = snapshot.val();
-      if (!room) {
-        alert("房間已關閉");
-        backToLobby();
-        return;
-      }
+      if (!room) { alert("房間已關閉"); backToLobby(); return; }
       currentRoomData = room;
       const isHost = room.hostId === myPlayerId;
 
-      // ---------- 階段 1：等待室 ----------
       if (room.phase === "waiting") {
         renderedStateKey = "waiting";
         clearTimer();
@@ -1290,19 +2154,18 @@
           el.disabled = !isHost;
         });
 
-        const players = room.players || {};
-        const entries = Object.entries(players);
+        const entries = Object.entries(room.players || {});
         document.getElementById("player-count").textContent = entries.length;
-        const listEl = document.getElementById("waiting-player-list");
-        listEl.innerHTML = "";
+        const stageEl = document.getElementById("waiting-stage");
+        stageEl.innerHTML = "";
         entries.forEach(([pid, p]) => {
-          const li = document.createElement("li");
-          li.className = "player-item";
-          li.innerHTML = `
-            <span><span class="color-dot" style="background:${p.color};"></span>${escapeHtml(p.name)} ${pid === myPlayerId ? "(你)" : ""}</span>
-            <span style="font-size:12px; color:#34d399;">${pid === room.hostId ? "👑 房主" : "已就緒"}</span>
+          const div = document.createElement("div");
+          div.className = "stage-player";
+          div.innerHTML = `
+            ${renderAvatarSVG(p.avatar, 74, "anim-idle")}
+            <div class="stage-name" style="border:1px solid ${p.color};">${pid === room.hostId ? "👑 " : ""}${escapeHtml(p.name)}</div>
           `;
-          listEl.appendChild(li);
+          stageEl.appendChild(div);
         });
 
         document.getElementById("host-start-btn").style.display = isHost ? "block" : "none";
@@ -1310,45 +2173,67 @@
         return;
       }
 
-      // ---------- 階段 2 & 3：遊玩中 / 單題結算 ----------
       if (room.phase === "playing" || room.phase === "result") {
         showGameplayUI(false);
         const players = room.players || {};
         const me = players[myPlayerId] || { score: 0, hp: 6000 };
         const isDuels = room.settings.gameType === "duels";
+        const mult = getDuelsMultiplier(room.roundIndex);
 
-        roundDisplay.textContent = isDuels ? `第 ${room.roundIndex + 1} 回合` : `回合 ${room.roundIndex + 1} / 5`;
-        scoreDisplay.textContent = isDuels ? `❤️ HP: ${me.hp}` : `總分: ${me.score.toLocaleString()}`;
+        roundDisplay.textContent = isDuels ? `${room.roundIndex + 1}` : `${room.roundIndex + 1} / 5`;
+        scoreLabel.textContent = isDuels ? "HP" : "SCORE";
+        scoreDisplay.textContent = isDuels ? `❤️ ${me.hp}` : me.score.toLocaleString();
+        multPill.style.display = isDuels ? "inline-block" : "none";
+        multPill.textContent = `🔥 x${mult}`;
         spectatorBadge.style.display = (isDuels && me.hp <= 0) ? "block" : "none";
 
-        // 更新上方所有玩家即時狀態條
         const guesses = room.guesses || {};
         livePlayersBar.innerHTML = "";
         Object.entries(players).forEach(([pid, p]) => {
           const isDead = isDuels && p.hp <= 0;
           const locked = !!guesses[pid];
-          const pill = document.createElement("span");
+          const pill = document.createElement("div");
           pill.className = `live-pill ${locked ? "locked" : ""} ${isDead ? "dead" : ""}`;
-          const stat = isDuels ? `${p.hp}HP` : `${p.score}分`;
-          pill.innerHTML = `<span class="color-dot" style="background:${p.color}; width:8px; height:8px; margin-right:5px;"></span>${escapeHtml(p.name)} (${stat}) ${!isDead && room.phase === "playing" ? (locked ? "✅" : "⏳") : ""}`;
+          const miniAv = renderAvatarSVG(p.avatar, 28, "");
+
+          if (isDuels) {
+            const pct = Math.max(0, Math.min(100, (p.hp / 6000) * 100));
+            const barColor = pct > 50 ? "#22c55e" : pct > 25 ? "#f59e0b" : "#ef4444";
+            pill.innerHTML = `
+              ${miniAv}
+              <div>
+                <div style="display:flex; justify-content:space-between; gap:6px; font-weight:700;">
+                  <span>${escapeHtml(p.name)}</span>
+                  <span>${p.hp} ${!isDead && room.phase === "playing" ? (locked ? "✅" : "⏳") : ""}</span>
+                </div>
+                <div class="hp-bar-bg"><div class="hp-bar-fill" style="width:${pct}%; background:${barColor};"></div></div>
+              </div>
+            `;
+          } else {
+            pill.innerHTML = `
+              ${miniAv}
+              <span><b>${escapeHtml(p.name)}</b> ${p.score} ${room.phase === "playing" ? (locked ? "✅" : "⏳") : ""}</span>
+            `;
+          }
           livePlayersBar.appendChild(pill);
         });
 
         const stateKey = `${room.roundIndex}_${room.phase}`;
-
         if (room.phase === "playing") {
-          // 切換到新回合時，載入該回合街景（只執行一次）
           if (renderedStateKey !== stateKey) {
             renderedStateKey = stateKey;
             multiGuessSubmitted = false;
             playerGuess = null;
             finalizedRoundKey = "";
 
-            mapWrapper.classList.remove("result-view", "expanded");
+            mapWrapper.classList.remove("result-view", "expanded", "pinned");
+            updateMapButtonText();
             guessBtn.style.display = (isDuels && me.hp <= 0) ? "none" : "block";
             guessBtn.disabled = true;
-            guessBtn.textContent = "請先在地圖上點選位置";
+            guessBtn.textContent = "PLACE PIN ON MAP";
             roundResultDiv.style.display = "none";
+            duelsVsStage.style.display = "none";
+            soloScoreBarWrap.style.display = "none";
             pinMapBtn.style.display = "inline-block";
 
             clearMapOverlays();
@@ -1364,14 +2249,11 @@
             loadingOverlay.style.display = "none";
           }
 
-          // 同步倒數計時器
           syncMultiTimer(room);
 
-          // 房主檢查是否所有活著的玩家都猜完了
           if (isHost) {
             const aliveIds = Object.keys(players).filter(pid => !isDuels || players[pid].hp > 0);
-            const allGuessed = aliveIds.length > 0 && aliveIds.every(pid => !!guesses[pid]);
-            if (allGuessed) {
+            if (aliveIds.length > 0 && aliveIds.every(pid => !!guesses[pid])) {
               finalizeMultiRound(room);
             }
           }
@@ -1386,7 +2268,6 @@
         return;
       }
 
-      // ---------- 階段 4：最終總冠軍 ----------
       if (room.phase === "finished") {
         clearTimer();
         timerPill.style.display = "none";
@@ -1396,31 +2277,34 @@
 
     function syncMultiTimer(room) {
       const deadline = room.deadline;
-      if (!deadline) {
-        clearTimer();
-        timerPill.style.display = "none";
-        return;
-      }
-
+      if (!deadline) { clearTimer(); timerPill.style.display = "none"; return; }
       timerPill.style.display = "inline-block";
       if (timerInterval) clearInterval(timerInterval);
 
       const updateTick = () => {
         const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
         timerPill.textContent = `⏱ ${sec}s`;
-        if (sec <= 10) timerPill.classList.add("urgent");
-        else timerPill.classList.remove("urgent");
+
+        if (sec <= 5 && sec > 0) {
+          timerPill.classList.add("urgent");
+          dangerVignette.classList.add("active");
+          if (sec !== lastBeepSecond) {
+            lastBeepSecond = sec;
+            playTone(sec <= 2 ? 1040 : 780, 0.08, "triangle", 0.14);
+          }
+        } else {
+          timerPill.classList.remove("urgent");
+          dangerVignette.classList.remove("active");
+        }
 
         if (sec <= 0) {
           clearInterval(timerInterval);
           timerInterval = null;
-          // 時間到：還沒鎖定的活著玩家自動送出目前圖釘（或未作答）
+          dangerVignette.classList.remove("active");
           if (!multiGuessSubmitted && currentRoomData?.phase === "playing") {
             const me = currentRoomData.players?.[myPlayerId];
-            const isDead = currentRoomData.settings.gameType === "duels" && me && me.hp <= 0;
-            if (!isDead) submitMultiGuess(true);
+            if (!(currentRoomData.settings.gameType === "duels" && me && me.hp <= 0)) submitMultiGuess(true);
           }
-          // 房主等 1 秒收集遲到封包後強制結算
           if (currentRoomData?.hostId === myPlayerId) {
             setTimeout(() => {
               if (currentRoomData?.phase === "playing") finalizeMultiRound(currentRoomData);
@@ -1430,7 +2314,7 @@
       };
 
       updateTick();
-      timerInterval = setInterval(updateTick, 300);
+      timerInterval = setInterval(updateTick, 250);
     }
 
     async function hostLaunchRound(roundIdx) {
@@ -1444,12 +2328,8 @@
       else if (s.timer === "30") deadline = Date.now() + 30000;
 
       await currentRoomRef.update({
-        phase: "playing",
-        roundIndex: roundIdx,
-        roundData: rd,
-        guesses: null,
-        roundResults: null,
-        deadline: deadline
+        phase: "playing", roundIndex: roundIdx, roundData: rd,
+        guesses: null, roundResults: null, deadline: deadline
       });
     }
 
@@ -1459,19 +2339,20 @@
 
       multiGuessSubmitted = true;
       guessBtn.disabled = true;
-      guessBtn.textContent = "已鎖定！等待其他玩家...";
+      guessBtn.textContent = "LOCKED IN! 等待對手...";
+      playTone(520, 0.1, "sine", 0.12);
 
-      const payload = playerGuess
-        ? { lat: playerGuess.lat, lng: playerGuess.lng, missed: false }
-        : { missed: true };
+      if (isMobileView()) {
+        mapWrapper.classList.remove("expanded");
+        updateMapButtonText();
+      }
 
+      const payload = playerGuess ? { lat: playerGuess.lat, lng: playerGuess.lng, missed: false } : { missed: true };
       await db.ref(`rooms/${currentRoomCode}/guesses/${myPlayerId}`).set(payload);
 
-      // 「首殺後剩 15 秒」模式：若還沒設 deadline，第一位送出的人觸發 15 秒倒數！
-      if (currentRoomData.settings.timer === "rush15" && !currentRoomData.deadline && !timedOut) {
-        db.ref(`rooms/${currentRoomCode}/deadline`).transaction(curr => {
-          return curr || (Date.now() + 15000);
-        });
+      if ((currentRoomData.settings.timer === "rush15" || currentRoomData.settings.gameType === "duels") &&
+          currentRoomData.settings.timer !== "0" && !currentRoomData.deadline && !timedOut) {
+        db.ref(`rooms/${currentRoomCode}/deadline`).transaction(curr => curr || (Date.now() + 15000));
       }
     }
 
@@ -1484,9 +2365,7 @@
       const players = room.players || {};
       const guesses = room.guesses || {};
       const isDuels = room.settings.gameType === "duels";
-
-      // 血量淘汰賽傷害倍率（越後面越痛）
-      const mult = room.roundIndex < 2 ? 1 : room.roundIndex === 2 ? 1.5 : room.roundIndex === 3 ? 2 : 2.5;
+      const mult = getDuelsMultiplier(room.roundIndex);
 
       const roundResults = {};
       let maxRoundScore = 0;
@@ -1516,18 +2395,11 @@
           playerUpdates[`players/${pid}/hp`] = newHp;
           playerUpdates[`players/${pid}/score`] = p.score + res.pts;
         } else {
-          const newScore = p.score + res.pts;
-          res.newScore = newScore;
-          playerUpdates[`players/${pid}/score`] = newScore;
+          playerUpdates[`players/${pid}/score`] = p.score + res.pts;
         }
       });
 
-      await currentRoomRef.update({
-        ...playerUpdates,
-        roundResults,
-        phase: "result",
-        deadline: null
-      });
+      await currentRoomRef.update({ ...playerUpdates, roundResults, phase: "result", deadline: null });
     }
 
     function renderMultiRoundResult(room) {
@@ -1536,31 +2408,39 @@
       const results = room.roundResults || {};
       const isDuels = room.settings.gameType === "duels";
       const isHost = room.hostId === myPlayerId;
+      const mult = getDuelsMultiplier(room.roundIndex);
+
+      const myRes = results[myPlayerId];
+      if (isDuels && myRes && myRes.dmg > 0) playTone(150, 0.25, "sawtooth", 0.14);
+      else playTone(660, 0.16, "sine", 0.12);
 
       clearMapOverlays();
-      const boundsPoints = [[rd.lat, rd.lng]];
+      const targetLat = rd.lat;
+      const targetLng = normalizeLng(rd.lng);
+      const boundsPoints = [[targetLat, targetLng]];
 
       const actualIcon = L.divIcon({ className: "pin-actual", iconSize: [20, 20], iconAnchor: [10, 10] });
-      const actualMk = L.marker([rd.lat, rd.lng], { icon: actualIcon }).addTo(guessMap);
-      actualMk.bindTooltip(`🏁 正確答案 (${rd.name})`, { permanent: true, direction: "top" });
+      const actualMk = L.marker([targetLat, targetLng], { icon: actualIcon }).addTo(guessMap);
+      actualMk.bindTooltip(`🏁 ${rd.name}`, { permanent: true, direction: "top" });
       resultLayers.push(actualMk);
 
       const rows = [];
       Object.entries(results).forEach(([pid, r]) => {
         const p = players[pid];
         if (!p) return;
-        rows.push({ pid, name: p.name, color: p.color, ...r, totalScore: p.score, hp: p.hp });
+        rows.push({ pid, name: p.name, color: p.color, avatar: p.avatar, ...r, totalScore: p.score, hp: p.hp });
 
         if (!r.missed) {
-          boundsPoints.push([r.lat, r.lng]);
+          const mergedLng = closestWrappedLng(r.lng, targetLng);
+          boundsPoints.push([r.lat, mergedLng]);
           const icon = L.divIcon({
             className: "",
             html: `<div class="pin-dot" style="background:${p.color};"></div>`,
             iconSize: [16, 16], iconAnchor: [8, 8]
           });
-          const mk = L.marker([r.lat, r.lng], { icon }).addTo(guessMap);
+          const mk = L.marker([r.lat, mergedLng], { icon }).addTo(guessMap);
           mk.bindTooltip(p.name, { permanent: true, direction: "top" });
-          const line = L.polyline([[r.lat, r.lng], [rd.lat, rd.lng]], { color: p.color, weight: 2.5, dashArray: "5,5" }).addTo(guessMap);
+          const line = L.polyline([[r.lat, mergedLng], [targetLat, targetLng]], { color: p.color, weight: 2.5, dashArray: "5,5" }).addTo(guessMap);
           resultLayers.push(mk, line);
         }
       });
@@ -1571,33 +2451,58 @@
 
       setTimeout(() => {
         guessMap.invalidateSize();
-        if (boundsPoints.length > 1) guessMap.fitBounds(boundsPoints, { padding: [60, 60] });
-        else guessMap.setView([rd.lat, rd.lng], 5);
+        if (boundsPoints.length > 1) guessMap.fitBounds(boundsPoints, { padding: [55, 55] });
+        else guessMap.setView([targetLat, targetLng], 5);
       }, 240);
 
       rows.sort((a, b) => b.pts - a.pts);
+
+      // 2.5D 小人物對決舞台（贏家慶祝動作、輸家受傷震動）
+      soloScoreBarWrap.style.display = "none";
+      if (isDuels) {
+        duelsVsStage.style.display = "flex";
+        duelsVsStage.innerHTML = "";
+        const topScore = rows[0]?.pts || 0;
+        rows.forEach(r => {
+          const isWinner = r.pts === topScore && r.dmg === 0;
+          const anim = isWinner ? "anim-" + (r.avatar?.emote || "jump") : (r.dmg > 0 ? "anim-hit" : "anim-idle");
+          const badge = r.dmg > 0
+            ? `<span class="dmg-pop dmg-bad">-${r.dmg} HP</span>`
+            : `<span class="dmg-pop dmg-win">🏆 WIN</span>`;
+          const el = document.createElement("div");
+          el.className = "vs-fighter";
+          el.innerHTML = `
+            ${badge}
+            ${renderAvatarSVG(r.avatar, 68, anim)}
+            <span style="font-size:12px; font-weight:700;">${escapeHtml(r.name)} (${r.hp})</span>
+          `;
+          duelsVsStage.appendChild(el);
+        });
+      } else {
+        duelsVsStage.style.display = "none";
+      }
+
       multiResultTable.style.display = "table";
-      document.getElementById("multi-col-total").textContent = isDuels ? "剩餘血量" : "目前總分";
+      document.getElementById("multi-col-total").textContent = isDuels ? "剩餘 HP" : "總分";
       multiResultTbody.innerHTML = "";
 
       rows.forEach(r => {
         const tr = document.createElement("tr");
         const distTxt = r.missed ? "未作答" : (r.dist < 1 ? `${Math.round(r.dist * 1000)}m` : `${r.dist.toFixed(1)}km`);
         const rightCol = isDuels
-          ? `${r.hp} HP <span style="color:#f87171;">(-${r.dmg})</span>`
+          ? `<b>${r.hp}</b> ${r.dmg > 0 ? `<span style="color:#f87171;">(-${r.dmg})</span>` : `<span style="color:#4ade80;">(無傷)</span>`}`
           : `${r.totalScore.toLocaleString()}`;
         tr.innerHTML = `
           <td><span class="color-dot" style="background:${r.color};"></span>${escapeHtml(r.name)}</td>
           <td>${distTxt}</td>
-          <td><b>+${r.pts}</b></td>
+          <td>+${r.pts}</td>
           <td>${rightCol}</td>
         `;
         multiResultTbody.appendChild(tr);
       });
 
       resultTitle.textContent = `正確地點：${rd.name}`;
-      const multTxt = isDuels ? `（本題傷害倍率 x${room.roundIndex < 2 ? 1 : room.roundIndex === 2 ? 1.5 : room.roundIndex === 3 ? 2 : 2.5}）` : "";
-      resultSubtitle.textContent = isDuels ? `血量淘汰賽結算 ${multTxt}` : `第 ${room.roundIndex + 1} / 5 回合結算`;
+      resultSubtitle.textContent = isDuels ? `⚔️ 傷害倍率 x${mult} 結算` : `第 ${room.roundIndex + 1} / 5 回合結算`;
 
       guessBtn.style.display = "none";
       roundResultDiv.style.display = "block";
@@ -1605,15 +2510,14 @@
       const isGameOver = checkMultiGameOver(room);
       nextRoundBtn.style.display = isHost ? "block" : "none";
       waitHostNextMsg.style.display = isHost ? "none" : "block";
-      nextRoundBtn.textContent = isGameOver ? "查看最終冠軍" : "下一回合";
+      nextRoundBtn.textContent = isGameOver ? "VIEW PODIUM" : "NEXT ROUND";
     }
 
     function checkMultiGameOver(room) {
       const players = Object.values(room.players || {});
       if (room.settings.gameType === "duels") {
         if (players.length < 2) return room.roundIndex >= 4;
-        const alive = players.filter(p => p.hp > 0);
-        return alive.length <= 1;
+        return players.filter(p => p.hp > 0).length <= 1;
       }
       return room.roundIndex >= 4;
     }
@@ -1625,18 +2529,44 @@
 
       players.sort((a, b) => isDuels ? (b.hp - a.hp || b.score - a.score) : (b.score - a.score));
 
-      document.getElementById("final-title").textContent = `🏆 冠軍：${players[0]?.name || ""}`;
-      document.getElementById("final-subtitle").textContent = isDuels ? "血量淘汰賽最終排名" : "經典積分賽最終排名";
+      document.getElementById("final-title").textContent = `🏆 WINNER: ${players[0]?.name || ""}`;
+      document.getElementById("final-subtitle").textContent = isDuels ? "血量淘汰賽最終頒獎台" : "經典積分賽最終頒獎台";
+
+      // 渲染 2.5D 頒獎台（亞軍左、冠軍中、季軍右）
+      const podiumEl = document.getElementById("final-podium");
+      podiumEl.style.display = "flex";
+      podiumEl.innerHTML = "";
+
+      const order = [];
+      if (players[1]) order.push({ rank: 2, p: players[1], cls: "podium-2", size: 78, anim: "anim-idle" });
+      if (players[0]) order.push({ rank: 1, p: players[0], cls: "podium-1", size: 96, anim: "anim-" + (players[0].avatar?.emote || "jump") });
+      if (players[2]) order.push({ rank: 3, p: players[2], cls: "podium-3", size: 72, anim: "anim-idle" });
+
+      order.forEach(item => {
+        const col = document.createElement("div");
+        col.className = "podium-col";
+        const val = isDuels ? `${item.p.hp} HP` : `${item.p.score.toLocaleString()}`;
+        col.innerHTML = `
+          ${renderAvatarSVG(item.p.avatar, item.size, item.anim)}
+          <div style="font-size:12px; font-weight:800; margin:4px 0;">${escapeHtml(item.p.name)}</div>
+          <div class="podium-block ${item.cls}">
+            <div style="font-size:18px;">#${item.rank}</div>
+            <div style="font-size:11px;">${val}</div>
+          </div>
+        `;
+        podiumEl.appendChild(col);
+      });
 
       const list = document.getElementById("round-breakdown");
       list.innerHTML = "";
-      const medals = ["🥇", "🥈", "🥉"];
       players.forEach((p, idx) => {
         const li = document.createElement("li");
-        const val = isDuels ? `${p.hp} HP (總累積 ${p.score} 分)` : `${p.score.toLocaleString()} 分`;
-        li.innerHTML = `<span>${medals[idx] || `${idx + 1}.`} <span class="color-dot" style="background:${p.color};"></span>${escapeHtml(p.name)}</span><b>${val}</b>`;
+        const val = isDuels ? `${p.hp} HP (${p.score} 分)` : `${p.score.toLocaleString()} 分`;
+        li.innerHTML = `<span>#${idx + 1} <span class="color-dot" style="background:${p.color};"></span>${escapeHtml(p.name)}</span><b>${val}</b>`;
         list.appendChild(li);
       });
+
+      launchConfetti(60);
 
       const playAgainBtn = document.getElementById("play-again-btn");
       playAgainBtn.style.display = isHost ? "block" : "none";
@@ -1649,26 +2579,28 @@
     }
 
     // =========================================================================
-    // 5. 事件綁定
+    // 9. 事件綁定
     // =========================================================================
     document.getElementById("go-solo-btn").addEventListener("click", startSoloGame);
     document.getElementById("create-room-btn").addEventListener("click", createRoom);
-    document.getElementById("join-room-btn").addEventListener("click", () => {
-      joinRoom(document.getElementById("join-code-input").value);
-    });
+    document.getElementById("join-room-btn").addEventListener("click", () => joinRoom(document.getElementById("join-code-input").value));
     document.getElementById("leave-room-btn").addEventListener("click", backToLobby);
     document.getElementById("exit-game-btn").addEventListener("click", backToLobby);
     document.getElementById("final-back-lobby-btn").addEventListener("click", backToLobby);
 
-        document.getElementById("copy-invite-btn").addEventListener("click", () => {
-    navigator.clipboard.writeText(currentRoomCode).then(() => {
+    document.getElementById("mute-btn").addEventListener("click", () => {
+      isMuted = !isMuted;
+      document.getElementById("mute-btn").textContent = isMuted ? "🔇" : "🔊";
+    });
+
+    document.getElementById("copy-invite-btn").addEventListener("click", () => {
+      navigator.clipboard.writeText(currentRoomCode).then(() => {
         const btn = document.getElementById("copy-invite-btn");
         btn.textContent = "✅ 已複製房號！";
         setTimeout(() => btn.textContent = "📋 複製房號", 2000);
-    });
+      });
     });
 
-    // 房主修改等待室設定
     ["gametype", "region", "mode", "timer", "filter"].forEach(k => {
       document.getElementById("room-" + k).addEventListener("change", (e) => {
         if (!currentRoomData || currentRoomData.hostId !== myPlayerId) return;
@@ -1677,11 +2609,8 @@
       });
     });
 
-    document.getElementById("host-start-btn").addEventListener("click", () => {
-      hostLaunchRound(0);
-    });
+    document.getElementById("host-start-btn").addEventListener("click", () => hostLaunchRound(0));
 
-    // 單人設定控制
     document.getElementById("solo-region").addEventListener("change", startSoloGame);
     document.getElementById("solo-mode").addEventListener("change", () => {
       applyModeAndFilter(document.getElementById("solo-mode").value, document.getElementById("solo-filter").value);
@@ -1707,7 +2636,8 @@
         soloRound++;
         if (soloRound < SOLO_TOTAL_ROUNDS) loadSoloRound();
         else {
-          document.getElementById("final-title").textContent = "遊戲結束！";
+          document.getElementById("final-podium").style.display = "none";
+          document.getElementById("final-title").textContent = "🎯 單人結算";
           document.getElementById("final-subtitle").textContent = `${soloTotalScore.toLocaleString()} / 25,000 分`;
           const list = document.getElementById("round-breakdown");
           list.innerHTML = "";
@@ -1716,44 +2646,35 @@
             li.innerHTML = `<span>第 ${i + 1} 題：${h.name}</span><span><b>${h.pts} 分</b> (${h.dist === null ? "未作答" : h.dist.toFixed(1) + " km"})</span>`;
             list.appendChild(li);
           });
+          if (soloTotalScore >= 18000) launchConfetti(45);
           document.getElementById("play-again-btn").style.display = "block";
           document.getElementById("play-again-btn").textContent = "再玩一局";
           finalScreen.style.display = "flex";
         }
       } else if (appMode === "multi" && currentRoomData?.hostId === myPlayerId) {
-        if (checkMultiGameOver(currentRoomData)) {
-          currentRoomRef.update({ phase: "finished" });
-        } else {
-          hostLaunchRound(currentRoomData.roundIndex + 1);
-        }
+        if (checkMultiGameOver(currentRoomData)) currentRoomRef.update({ phase: "finished" });
+        else hostLaunchRound(currentRoomData.roundIndex + 1);
       }
     });
 
     document.getElementById("play-again-btn").addEventListener("click", async () => {
-      if (appMode === "solo") {
-        startSoloGame();
-      } else if (appMode === "multi" && currentRoomData?.hostId === myPlayerId) {
+      if (appMode === "solo") startSoloGame();
+      else if (appMode === "multi" && currentRoomData?.hostId === myPlayerId) {
         const resetPlayers = {};
         Object.entries(currentRoomData.players || {}).forEach(([pid, p]) => {
           resetPlayers[pid] = { ...p, score: 0, hp: 6000 };
         });
         await currentRoomRef.update({
-          phase: "waiting",
-          roundIndex: 0,
-          players: resetPlayers,
-          guesses: null,
-          roundResults: null,
-          roundData: null,
-          deadline: null
+          phase: "waiting", roundIndex: 0, players: resetPlayers,
+          guesses: null, roundResults: null, roundData: null, deadline: null
         });
       }
     });
 
-    // 空白鍵快捷送出
     document.addEventListener("keydown", (e) => {
       if (e.code !== "Space") return;
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
-      if (apiModal.style.display === "flex" || finalScreen.style.display === "flex") return;
+      if (apiModal.style.display === "flex" || finalScreen.style.display === "flex" || wardrobeModal.style.display === "flex") return;
 
       if (appMode === "solo") {
         e.preventDefault();
@@ -1766,7 +2687,11 @@
       }
     });
 
-    // API Key 設定視窗
+    window.addEventListener("resize", () => {
+      updateMapButtonText();
+      refreshMapSize();
+    });
+
     function openApiModal() {
       document.getElementById("api-key-input").value = localStorage.getItem(STORAGE_KEY_API) || "";
       apiModal.style.display = "flex";
@@ -1780,20 +2705,12 @@
       location.reload();
     });
 
-    // 啟動檢查與網址自動帶入房號
     window.addEventListener("DOMContentLoaded", () => {
       nicknameInput.value = localStorage.getItem(STORAGE_KEY_NICK) || "";
-      const params = new URLSearchParams(location.search);
-      const roomParam = params.get("room");
-      if (roomParam) document.getElementById("join-code-input").value = roomParam;
+      refreshLobbyAvatar();
 
-      
-     const DEFAULT_GOOGLE_API_KEY = "AIzaSyCC7nvJ970Hf4uJobzksDI3EFpbeiWitOM";
-     const savedKey = localStorage.getItem(STORAGE_KEY_API) || DEFAULT_GOOGLE_API_KEY;
-      if (!savedKey) {
-        openApiModal();
-        return;
-      }
+      const savedKey = localStorage.getItem(STORAGE_KEY_API);
+      if (!savedKey) { openApiModal(); return; }
 
       const script = document.createElement("script");
       script.src = `https://maps.googleapis.com/maps/api/js?key=${savedKey}&loading=async&callback=initGame`;
@@ -1803,3 +2720,4 @@
   </script>
 </body>
 </html>
+
