@@ -2709,7 +2709,8 @@
       nicknameInput.value = localStorage.getItem(STORAGE_KEY_NICK) || "";
       refreshLobbyAvatar();
 
-      const savedKey = localStorage.getItem(STORAGE_KEY_API);
+      const DEFAULT_GOOGLE_API_KEY = "AIzaSyCC7nvJ970Hf4uJobzksDI3EFpbeiWitOM";
+        const savedKey = localStorage.getItem(STORAGE_KEY_API) || DEFAULT_GOOGLE_API_KEY;
       if (!savedKey) { openApiModal(); return; }
 
       const script = document.createElement("script");
