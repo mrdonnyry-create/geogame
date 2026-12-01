@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeGuessr - 多人街景對戰 v3</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Segoe UI", "Microsoft JhengHei", Arial, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+      color: #f8fafc;
+    }
+
+    button, select, input {
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: white;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-primary:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; transform: none; }
+
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 8px;
+      padding: 8px 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-secondary:hover:not(:disabled) { background: #475569; }
+    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-blue {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: white;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+    .btn-blue:hover { filter: brightness(1.1); }
+
+    /* ================== 大廳 & 等待室畫面 ================== */
+    .full-screen-view {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%);
+      z-index: 1500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .lobby-card {
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 16px;
+      padding: 28px;
+      width: 100%;
+      max-width: 540px;
+      box-shadow: 0 24px 50px rgba(0,0,0,0.5);
+    }
+
+    .lobby-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .lobby-title {
+      font-size: 26px;
+      font-weight: 800;
+      background: linear-gradient(90deg, #34d399, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .text-input, .select-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: white;
+      font-size: 14px;
+    }
+
+    .divider {
+      border-top: 1px solid #334155;
+      margin: 18px 0;
+    }
+
+    .join-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 14px 0;
+    }
+
+    .player-list {
+      list-style: none;
+      margin: 12px 0 18px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .player-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #0f172a;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      font-size: 14px;
+    }
+
+    .color-dot {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      margin-right: 8px;
+    }
+
+    .room-code-box {
+      background: #0f172a;
+      border: 2px dashed #34d399;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .room-code-text {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 5px;
+      color: #34d399;
+    }
+
+    /* ================== 遊戲主畫面 ================== */
+    #top-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 58px;
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 1000;
+      gap: 10px;
+    }
+
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .stat-pill {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      white-space: nowrap;
+    }
+
+    #timer-pill { color: #fbbf24; display: none; }
+    #timer-pill.urgent { color: #f87171; animation: pulse 0.7s infinite alternate; }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+
+    #live-players-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      max-width: 42vw;
+    }
+    .live-pill {
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      white-space: nowrap;
+    }
+    .live-pill.locked { border-color: #10b981; background: rgba(16, 185, 129, 0.18); }
+    .live-pill.dead { opacity: 0.45; text-decoration: line-through; }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #solo-controls {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+    #solo-controls select {
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: #1e293b;
+      color: white;
+      border: 1px solid rgba(255,255,255,0.15);
+      font-size: 12px;
+    }
+
+    #panorama-container {
+      position: fixed;
+      top: 58px; left: 0; right: 0; bottom: 0;
+      background: #020617;
+      display: none;
+    }
+
+    #street-view {
+      width: 100%;
+      height: 100%;
+      transition: filter 0.3s ease;
+    }
+    #street-view.filter-bw { filter: grayscale(100%) contrast(1.1); }
+    #street-view.filter-invert { filter: invert(100%) hue-rotate(180deg); }
+    #street-view.filter-blur { filter: blur(4px); }
+
+    #nmpz-blocker {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: none;
+      cursor: not-allowed;
+    }
+
+    #spectator-badge {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(153, 27, 27, 0.9);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: bold;
+      z-index: 20;
+      display: none;
+    }
+
+    #loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.88);
+      z-index: 50;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+    .spinner {
+      width: 36px; height: 36px;
+      border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: #10b981;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 右下角小地圖 */
+    #map-wrapper {
+      position: fixed;
+      bottom: 20px; right: 20px;
+      width: 280px; height: 200px;
+      background: #1e293b;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-radius: 12px;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 1000;
+      opacity: 0.78;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      transition: width 0.22s ease, height 0.22s ease, opacity 0.2s ease;
+    }
+
+    #map-wrapper.expanded,
+    #map-wrapper.pinned {
+      width: 540px;
+      height: 390px;
+      opacity: 1;
+      border-color: #10b981;
+    }
+
+    #map-wrapper.result-view {
+      top: 74px;
+      left: 50%;
+      right: auto;
+      bottom: auto;
+      transform: translateX(-50%);
+      width: 88vw;
+      max-width: 860px;
+      height: 80vh;
+      opacity: 1;
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    #map-header {
+      background: #0f172a;
+      padding: 6px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #cbd5e1;
+      border-bottom: 1px solid #334155;
+    }
+
+    #guess-map { flex: 1; width: 100%; background: #aad3df; }
+
+    #map-footer {
+      padding: 8px;
+      background: #0f172a;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 44%;
+      overflow-y: auto;
+    }
+
+    #guess-btn { width: 100%; padding: 10px; font-size: 14px; }
+
+    #round-result {
+      display: none;
+      text-align: center;
+      padding: 4px;
+    }
+
+    #multi-result-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px 0;
+      font-size: 13px;
+      text-align: left;
+    }
+    #multi-result-table th, #multi-result-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #334155;
+    }
+    #multi-result-table th { color: #94a3b8; font-weight: 600; }
+
+    /* 彈窗 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.88);
+      backdrop-filter: blur(6px);
+      z-index: 2500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 26px;
+      max-width: 520px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+    }
+    .card h2, .card h1 { margin-bottom: 10px; color: #34d399; text-align: center; }
+
+    #round-breakdown { list-style: none; margin: 16px 0; }
+    #round-breakdown li {
+      padding: 9px 10px;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+    }
+
+    #error-banner {
+      position: fixed;
+      top: 70px; left: 50%;
+      transform: translateX(-50%);
+      background: #991b1b;
+      color: white;
+      padding: 14px 20px;
+      border-radius: 10px;
+      z-index: 4000;
+      max-width: 580px;
+      display: none;
+      line-height: 1.5;
+    }
+
+    .pin-dot {
+      width: 16px; height: 16px;
+      border: 3px solid white;
+      border-radius: 50%;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    }
+    .pin-actual {
+      width: 20px; height: 20px;
+      background: #10b981;
+      border: 3px solid white;
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 1. 大廳畫面 ==================== -->
+  <div id="lobby-screen" class="full-screen-view" style="display: flex;">
+    <div class="lobby-card">
+      <div class="lobby-header">
+        <div class="lobby-title">🌍 FreeGuessr</div>
+        <button id="lobby-api-btn" class="btn-secondary" style="font-size: 12px;">⚙️ API Key</button>
+      </div>
+
+      <label class="field-label">你的玩家暱稱</label>
+      <input type="text" id="nickname-input" class="text-input" maxlength="14" placeholder="例如：台北周杰倫" />
+
+      <div class="divider"></div>
+
+      <button id="go-solo-btn" class="btn-secondary" style="width: 100%; padding: 12px; font-size: 15px; margin-bottom: 14px;">
+        🎯 單人自由練習（支援全球／台灣／惡搞濾鏡）
+      </button>
+
+      <button id="create-room-btn" class="btn-primary" style="width: 100%; padding: 13px; font-size: 16px;">
+        🏠 建立多人對戰房間
+      </button>
+
+      <div class="join-row">
+        <input type="text" id="join-code-input" class="text-input" maxlength="4" placeholder="輸入 4 位數房號 (例: 4829)" style="flex: 1; text-align: center; font-size: 16px; letter-spacing: 3px;" />
+        <button id="join-room-btn" class="btn-blue" style="padding: 10px 22px;">🚪 加入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 多人等待室 ==================== -->
+  <div id="waiting-screen" class="full-screen-view">
+    <div class="lobby-card">
+      <div class="lobby-header">
+        <h2 style="color: #f8fafc;">對戰等待室</h2>
+        <button id="leave-room-btn" class="btn-secondary" style="font-size: 12px;">離開房間</button>
+      </div>
+
+      <div class="room-code-box">
+        <div>
+          <div style="font-size: 12px; color: #94a3b8;">房間代碼</div>
+          <div class="room-code-text" id="display-room-code">0000</div>
+        </div>
+        <button id="copy-invite-btn" class="btn-blue" style="font-size: 13px;">📋 複製邀請連結</button>
+      </div>
+
+      <label class="field-label">房間設定（房主可調整）</label>
+      <div class="settings-grid">
+        <div>
+          <label class="field-label" style="font-size:11px;">對戰規則</label>
+          <select id="room-gametype" class="select-input">
+            <option value="classic">🏆 經典積分賽 (5回合)</option>
+            <option value="duels">⚔️ 血量淘汰賽 (6000 HP)</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" style="font-size:11px;">地圖範圍</label>
+          <select id="room-region" class="select-input">
+            <option value="world">🌍 全世界</option>
+            <option value="taiwan">🇹🇼 台灣</option>
+            <option value="asia">🌏 亞洲</option>
+            <option value="europe">🇪🇺 歐洲</option>
+            <option value="americas">🌎 美洲</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" style="font-size:11px;">移動限制</label>
+          <select id="room-mode" class="select-input">
+            <option value="move">自由移動</option>
+            <option value="nomove">No Move</option>
+            <option value="nmpz">NMPZ</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" style="font-size:11px;">倒數計時</label>
+          <select id="room-timer" class="select-input">
+            <option value="rush15">⚡ 首殺後剩 15 秒</option>
+            <option value="60">⏱ 每題 60 秒</option>
+            <option value="30">⏱ 每題 30 秒</option>
+            <option value="0">♾️ 不限時</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 12px;">
+        <label class="field-label" style="font-size:11px;">惡搞視覺濾鏡</label>
+        <select id="room-filter" class="select-input">
+          <option value="none">正常畫面</option>
+          <option value="bw">黑白模式</option>
+          <option value="invert">色彩反轉</option>
+          <option value="blur">近視模糊</option>
+        </select>
+      </div>
+
+      <label class="field-label">目前玩家 (<span id="player-count">0</span>)</label>
+      <ul id="waiting-player-list" class="player-list"></ul>
+
+      <button id="host-start-btn" class="btn-primary" style="width: 100%; padding: 13px; font-size: 16px;">
+        🚀 開始對戰！
+      </button>
+      <p id="guest-wait-msg" style="text-align: center; color: #94a3b8; font-size: 13px; display: none;">
+        等待房主開始遊戲...
+      </p>
+    </div>
+  </div>
+
+  <!-- ==================== 3. 遊戲頂部狀態列 ==================== -->
+  <div id="top-bar">
+    <div class="stats-group">
+      <span class="stat-pill" id="round-display">回合 1</span>
+      <span class="stat-pill" id="score-display">總分: 0</span>
+      <span class="stat-pill" id="timer-pill">⏱ 15s</span>
+    </div>
+
+    <div id="live-players-bar"></div>
+
+    <div class="controls-group">
+      <div id="solo-controls">
+        <select id="solo-region">
+          <option value="world">🌍 全世界</option>
+          <option value="taiwan">🇹🇼 台灣</option>
+          <option value="asia">🌏 亞洲</option>
+          <option value="europe">🇪🇺 歐洲</option>
+          <option value="americas">🌎 美洲</option>
+        </select>
+        <select id="solo-mode">
+          <option value="move">自由移動</option>
+          <option value="nomove">No Move</option>
+          <option value="nmpz">NMPZ</option>
+        </select>
+        <select id="solo-timer">
+          <option value="0">不限時</option>
+          <option value="60">60 秒</option>
+          <option value="30">30 秒</option>
+          <option value="15">15 秒</option>
+        </select>
+        <select id="solo-filter">
+          <option value="none">正常</option>
+          <option value="bw">黑白</option>
+          <option value="invert">反色</option>
+          <option value="blur">模糊</option>
+        </select>
+      </div>
+      <button id="reset-pos-btn" class="btn-secondary" style="font-size: 12px;">回起點</button>
+      <button id="exit-game-btn" class="btn-secondary" style="font-size: 12px;">回大廳</button>
+    </div>
+  </div>
+
+  <div id="error-banner"></div>
+
+  <!-- ==================== 4. 街景區 ==================== -->
+  <div id="panorama-container">
+    <div id="street-view"></div>
+    <div id="nmpz-blocker" title="NMPZ 模式：已鎖定移動、轉向與縮放"></div>
+    <div id="spectator-badge">💀 你已被淘汰，正在觀戰中</div>
+    <div id="loading-overlay">
+      <div class="spinner"></div>
+      <div id="loading-text">正在準備街景題目...</div>
+    </div>
+  </div>
+
+  <!-- ==================== 5. 猜測小地圖 & 回合結算 ==================== -->
+  <div id="map-wrapper">
+    <div id="map-header">
+      <span>點擊地圖放置圖釘 (空白鍵送出)</span>
+      <button id="pin-map-btn" class="btn-secondary" style="padding: 2px 7px; font-size: 11px;">📌 釘選</button>
+    </div>
+
+    <div id="guess-map"></div>
+
+    <div id="map-footer">
+      <button id="guess-btn" class="btn-primary" disabled>請先在地圖上點選位置</button>
+
+      <div id="round-result">
+        <h3 id="result-title" style="color: #34d399; margin-bottom: 4px;">回合結算</h3>
+        <p id="result-subtitle" style="font-size: 13px; color: #cbd5e1; margin-bottom: 8px;"></p>
+
+        <!-- 多人結算排行榜 -->
+        <table id="multi-result-table" style="display: none;">
+          <thead>
+            <tr>
+              <th>玩家</th>
+              <th>距離</th>
+              <th>得分</th>
+              <th id="multi-col-total">總分</th>
+            </tr>
+          </thead>
+          <tbody id="multi-result-tbody"></tbody>
+        </table>
+
+        <button id="next-round-btn" class="btn-primary" style="width: 100%;">下一回合</button>
+        <p id="wait-host-next-msg" style="display: none; font-size: 12px; color: #94a3b8; margin-top: 6px;">
+          等待房主進入下一回合...
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. 遊戲結束總結算 ==================== -->
+  <div id="final-screen" class="modal-overlay">
+    <div class="card">
+      <h1 id="final-title">遊戲結束！</h1>
+      <p id="final-subtitle" style="font-size: 18px; font-weight: bold; text-align: center; margin-top: 6px;"></p>
+      <ul id="round-breakdown"></ul>
+      <div style="display: flex; gap: 10px;">
+        <button id="final-back-lobby-btn" class="btn-secondary" style="flex: 1;">回大廳</button>
+        <button id="play-again-btn" class="btn-primary" style="flex: 2; padding: 12px;">再玩一局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 7. Google API Key 設定視窗 ==================== -->
+  <div id="api-modal" class="modal-overlay">
+    <div class="card">
+      <h2>⚙️ Google Maps API Key 設定</h2>
+      <p style="font-size: 13px; color: #cbd5e1; line-height: 1.6;">
+        請貼上你的 Google <b>Maps JavaScript API</b> 金鑰（只需設定一次，會保存在你的瀏覽器內）。
+      </p>
+      <input type="text" id="api-key-input" class="text-input" style="margin: 12px 0;" placeholder="AIzaSy..." />
+      <div style="display: flex; gap: 10px;">
+        <button id="close-api-modal-btn" class="btn-secondary" style="flex: 1;">取消</button>
+        <button id="save-api-key-btn" class="btn-primary" style="flex: 2; padding: 10px;">儲存並重新載入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet & Firebase SDK -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    // =========================================================================
+    // 1. Firebase 連線設定（已幫你填好你的專案資訊！）
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyDv7GpwlKWSnKYHC3V9nnFN-ZfCnXmsEBQ",
+      authDomain: "geogame-290e1.firebaseapp.com",
+      databaseURL: "https://geogame-290e1-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "geogame-290e1",
+      storageBucket: "geogame-290e1.firebasestorage.app",
+      messagingSenderId: "652538674442",
+      appId: "1:652538674442:web:f0928d824d9c211a5e8ef3",
+      measurementId: "G-9D63XJMXGY"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // =========================================================================
+    // 2. 全球隨機座標庫
+    // =========================================================================
+    const LOCATION_POOL = [
+      { name: "台灣北部", region: "taiwan", mapScaleKm: 400, boxes: [[24.92, 25.18, 121.25, 121.75], [24.75, 24.95, 120.95, 121.30]] },
+      { name: "台灣中部", region: "taiwan", mapScaleKm: 400, boxes: [[24.02, 24.30, 120.52, 120.80], [23.80, 24.05, 120.45, 120.75]] },
+      { name: "台灣南部", region: "taiwan", mapScaleKm: 400, boxes: [[22.58, 23.08, 120.18, 120.42], [23.40, 23.55, 120.38, 120.55]] },
+      { name: "台灣東部", region: "taiwan", mapScaleKm: 400, boxes: [[23.85, 24.05, 121.52, 121.63], [22.70, 22.85, 121.08, 121.18], [24.65, 24.80, 121.72, 121.82]] },
+
+      { name: "台灣", region: "asia", boxes: [[24.92, 25.18, 121.30, 121.75], [24.02, 24.28, 120.55, 120.78], [22.60, 23.05, 120.20, 120.40]] },
+      { name: "日本", region: "asia", boxes: [[35.50, 35.90, 139.40, 140.05], [34.60, 35.05, 135.40, 135.85], [42.95, 43.15, 141.25, 141.48], [33.50, 33.65, 130.30, 130.50]] },
+      { name: "韓國", region: "asia", boxes: [[37.42, 37.65, 126.80, 127.15], [35.10, 35.25, 128.98, 129.18], [35.80, 35.92, 128.52, 128.68]] },
+      { name: "泰國", region: "asia", boxes: [[13.65, 13.92, 100.38, 100.72], [18.70, 18.88, 98.90, 99.06], [7.82, 7.98, 98.30, 98.42]] },
+      { name: "馬來西亞", region: "asia", boxes: [[3.02, 3.25, 101.55, 101.78], [5.32, 5.46, 100.25, 100.36], [1.46, 1.58, 103.68, 103.82]] },
+      { name: "新加坡", region: "asia", boxes: [[1.28, 1.42, 103.72, 103.95]] },
+      { name: "印尼", region: "asia", boxes: [[-6.32, -6.12, 106.72, 106.95], [-7.85, -7.72, 110.30, 110.45], [-8.75, -8.55, 115.14, 115.28]] },
+      { name: "菲律賓", region: "asia", boxes: [[14.48, 14.70, 120.95, 121.12], [10.28, 10.38, 123.85, 123.96]] },
+      { name: "印度", region: "asia", boxes: [[28.50, 28.72, 77.08, 77.32], [19.00, 19.22, 72.82, 72.95], [12.88, 13.06, 77.50, 77.70]] },
+
+      { name: "英國", region: "europe", boxes: [[51.40, 51.60, -0.25, 0.08], [53.40, 53.55, -2.35, -2.15], [55.90, 55.98, -3.28, -3.12]] },
+      { name: "法國", region: "europe", boxes: [[48.78, 48.92, 2.22, 2.48], [45.70, 45.82, 4.78, 4.92], [44.80, 44.88, -0.64, -0.52], [43.25, 43.35, 5.34, 5.45]] },
+      { name: "德國", region: "europe", boxes: [[52.44, 52.58, 13.25, 13.52], [48.08, 48.20, 11.48, 11.66], [53.50, 53.62, 9.90, 10.10]] },
+      { name: "義大利", region: "europe", boxes: [[41.84, 41.96, 12.40, 12.56], [45.42, 45.52, 9.12, 9.26], [40.82, 40.90, 14.20, 14.32]] },
+      { name: "西班牙", region: "europe", boxes: [[40.36, 40.48, -3.76, -3.62], [41.34, 41.44, 2.10, 2.22], [37.35, 37.43, -6.02, -5.94]] },
+      { name: "荷蘭", region: "europe", boxes: [[52.32, 52.41, 4.82, 4.96], [51.88, 51.96, 4.42, 4.54]] },
+      { name: "挪威", region: "europe", boxes: [[59.88, 59.96, 10.65, 10.85], [60.35, 60.43, 5.28, 5.38], [69.62, 69.68, 18.90, 19.00]] },
+      { name: "瑞典", region: "europe", boxes: [[59.28, 59.38, 17.95, 18.15], [57.68, 57.74, 11.90, 12.04]] },
+      { name: "波蘭", region: "europe", boxes: [[52.16, 52.30, 20.92, 21.10], [50.02, 50.10, 19.88, 20.02]] },
+      { name: "希臘", region: "europe", boxes: [[37.94, 38.03, 23.68, 23.78], [40.60, 40.66, 22.91, 22.99]] },
+
+      { name: "美國", region: "americas", boxes: [[40.65, 40.85, -74.05, -73.85], [33.95, 34.15, -118.42, -118.15], [41.80, 41.95, -87.75, -87.60], [39.65, 39.80, -105.05, -104.88], [47.55, 47.68, -122.38, -122.28], [29.68, 29.82, -95.48, -95.30]] },
+      { name: "加拿大", region: "americas", boxes: [[43.62, 43.78, -79.48, -79.28], [49.20, 49.30, -123.18, -123.02], [45.46, 45.58, -73.65, -73.50]] },
+      { name: "墨西哥", region: "americas", boxes: [[19.34, 19.48, -99.22, -99.08], [20.62, 20.72, -103.40, -103.28]] },
+      { name: "巴西", region: "americas", boxes: [[-23.62, -23.48, -46.72, -46.55], [-22.98, -22.86, -43.30, -43.16], [-25.48, -25.38, -49.32, -49.22]] },
+      { name: "阿根廷", region: "americas", boxes: [[-34.66, -34.55, -58.50, -58.36], [-31.46, -31.38, -64.24, -64.14]] },
+      { name: "智利", region: "americas", boxes: [[-33.50, -33.38, -70.72, -70.56], [-33.08, -33.00, -71.65, -71.56]] },
+      { name: "哥倫比亞", region: "americas", boxes: [[4.58, 4.72, -74.14, -74.02], [6.20, 6.30, -75.60, -75.52]] },
+
+      { name: "澳洲", region: "world_only", boxes: [[-33.92, -33.80, 151.10, 151.28], [-37.86, -37.76, 144.90, 145.05], [-31.98, -31.90, 115.80, 115.92]] },
+      { name: "紐西蘭", region: "world_only", boxes: [[-36.90, -36.82, 174.70, 174.82], [-43.56, -43.49, 172.58, 172.68]] },
+      { name: "南非", region: "world_only", boxes: [[-33.98, -33.88, 18.38, 18.50], [-26.24, -26.12, 27.98, 28.12]] }
+    ];
+
+    const FALLBACK_SPOTS = [
+      { name: "日本・札幌", lat: 43.0618, lng: 141.3545 },
+      { name: "美國・丹佛", lat: 39.7392, lng: -104.9903 },
+      { name: "挪威・特羅姆瑟", lat: 69.6492, lng: 18.9553 },
+      { name: "巴西・庫里奇巴", lat: -25.4284, lng: -49.2733 },
+      { name: "台灣・台北", lat: 25.0330, lng: 121.5654 }
+    ];
+
+    const PLAYER_COLORS = ["#3b82f6", "#ef4444", "#f59e0b", "#a855f7", "#ec4899", "#06b6d4", "#f97316", "#84cc16"];
+    const STORAGE_KEY_API = "geogame_google_api_key";
+    const STORAGE_KEY_NICK = "geogame_nickname";
+    const SOLO_TOTAL_ROUNDS = 5;
+
+    // 使用 sessionStorage 讓同一台電腦開兩個分頁也能變成「兩個不同玩家」測試！
+    let myPlayerId = sessionStorage.getItem("geogame_player_id");
+    if (!myPlayerId) {
+      myPlayerId = "p_" + Math.random().toString(36).slice(2, 10);
+      sessionStorage.setItem("geogame_player_id", myPlayerId);
+    }
+
+    // 共用引擎變數
+    let googleReady = false;
+    let panorama = null;
+    let streetViewService = null;
+    let guessMap = null;
+    let resultLayers = [];
+    let guessMarker = null;
+    let playerGuess = null;
+    let startPanoId = null;
+
+    // 遊戲模式狀態 ("lobby" | "solo" | "multi")
+    let appMode = "lobby";
+    let timerInterval = null;
+
+    // 單人模式狀態
+    let soloRound = 0;
+    let soloTotalScore = 0;
+    let soloHistory = [];
+    let soloLocationName = "";
+    let soloMapScaleKm = 14916;
+    let soloActualLatLng = null;
+    let soloRoundFinished = false;
+    let soloSearchToken = 0;
+    let soloTimeRemaining = 0;
+
+    // 多人模式狀態
+    let currentRoomCode = null;
+    let currentRoomRef = null;
+    let currentRoomData = null;
+    let renderedStateKey = "";
+    let finalizedRoundKey = "";
+    let multiGuessSubmitted = false;
+
+    // UI 元素
+    const lobbyScreen = document.getElementById("lobby-screen");
+    const waitingScreen = document.getElementById("waiting-screen");
+    const topBar = document.getElementById("top-bar");
+    const panoramaContainer = document.getElementById("panorama-container");
+    const mapWrapper = document.getElementById("map-wrapper");
+    const finalScreen = document.getElementById("final-screen");
+    const apiModal = document.getElementById("api-modal");
+    const errorBanner = document.getElementById("error-banner");
+
+    const nicknameInput = document.getElementById("nickname-input");
+    const roundDisplay = document.getElementById("round-display");
+    const scoreDisplay = document.getElementById("score-display");
+    const timerPill = document.getElementById("timer-pill");
+    const livePlayersBar = document.getElementById("live-players-bar");
+    const soloControls = document.getElementById("solo-controls");
+
+    const streetViewEl = document.getElementById("street-view");
+    const nmpzBlocker = document.getElementById("nmpz-blocker");
+    const spectatorBadge = document.getElementById("spectator-badge");
+    const loadingOverlay = document.getElementById("loading-overlay");
+
+    const pinMapBtn = document.getElementById("pin-map-btn");
+    const guessBtn = document.getElementById("guess-btn");
+    const roundResultDiv = document.getElementById("round-result");
+    const resultTitle = document.getElementById("result-title");
+    const resultSubtitle = document.getElementById("result-subtitle");
+    const multiResultTable = document.getElementById("multi-result-table");
+    const multiResultTbody = document.getElementById("multi-result-tbody");
+    const nextRoundBtn = document.getElementById("next-round-btn");
+    const waitHostNextMsg = document.getElementById("wait-host-next-msg");
+
+    // -------------------------------------------------------------------------
+    // 初始化 Google & Leaflet
+    // -------------------------------------------------------------------------
+    function showError(msg) {
+      errorBanner.innerHTML = msg;
+      errorBanner.style.display = "block";
+    }
+
+    window.gm_authFailure = function () {
+      showError("<strong>Google API 金鑰驗證失敗：</strong>請點 ⚙️ API Key 檢查金鑰，並確認已啟用帳單與網站限制。");
+    };
+
+    function refreshMapSize() {
+      if (!guessMap) return;
+      setTimeout(() => guessMap.invalidateSize(), 60);
+      setTimeout(() => guessMap.invalidateSize(), 240);
+    }
+
+    function initLeafletMap() {
+      if (guessMap) return;
+      guessMap = L.map("guess-map", { center: [20, 0], zoom: 1, worldCopyJump: true });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap",
+        maxZoom: 19
+      }).addTo(guessMap);
+
+      guessMap.on("click", function (e) {
+        if (appMode === "solo" && soloRoundFinished) return;
+        if (appMode === "multi") {
+          if (!currentRoomData || currentRoomData.phase !== "playing" || multiGuessSubmitted) return;
+          const me = currentRoomData.players && currentRoomData.players[myPlayerId];
+          if (currentRoomData.settings.gameType === "duels" && me && me.hp <= 0) return;
+        }
+
+        playerGuess = { lat: e.latlng.lat, lng: e.latlng.lng };
+        const myColor = (appMode === "multi" && currentRoomData?.players?.[myPlayerId]?.color) || "#3b82f6";
+
+        if (guessMarker) {
+          guessMarker.setLatLng(e.latlng);
+        } else {
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="pin-dot" style="background:${myColor};"></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8]
+          });
+          guessMarker = L.marker(e.latlng, { icon }).addTo(guessMap);
+        }
+
+        guessBtn.disabled = false;
+        guessBtn.textContent = "鎖定猜測 (空白鍵)";
+      });
+
+      mapWrapper.addEventListener("mouseenter", () => {
+        if (mapWrapper.classList.contains("result-view")) return;
+        mapWrapper.classList.add("expanded");
+        refreshMapSize();
+      });
+      mapWrapper.addEventListener("mouseleave", () => {
+        if (mapWrapper.classList.contains("result-view")) return;
+        mapWrapper.classList.remove("expanded");
+        refreshMapSize();
+      });
+
+      pinMapBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const pinned = mapWrapper.classList.toggle("pinned");
+        pinMapBtn.textContent = pinned ? "📌 已釘選" : "📌 釘選";
+        refreshMapSize();
+      });
+    }
+
+    window.initGame = function () {
+      googleReady = true;
+      streetViewService = new google.maps.StreetViewService();
+      panorama = new google.maps.StreetViewPanorama(streetViewEl, {
+        addressControl: false,
+        showRoadLabels: false,
+        fullscreenControl: false,
+        motionTracking: false,
+        motionTrackingControl: false,
+        enableCloseButton: false
+      });
+      initLeafletMap();
+    };
+
+    // -------------------------------------------------------------------------
+    // 工具函式：距離、計分、隨機街景搜尋
+    // -------------------------------------------------------------------------
+    function clearMapOverlays() {
+      if (guessMarker) { guessMap.removeLayer(guessMarker); guessMarker = null; }
+      resultLayers.forEach(l => guessMap.removeLayer(l));
+      resultLayers = [];
+    }
+
+    function getDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function calculateScore(distanceKm, mapScaleKm) {
+      if (distanceKm < 0.03) return 5000;
+      const raw = 5000 * Math.exp(-10 * (distanceKm / (mapScaleKm || 14916)));
+      return Math.max(0, Math.min(5000, Math.round(raw)));
+    }
+
+    function applyModeAndFilter(mode, filter) {
+      if (panorama) {
+        if (mode === "move") {
+          panorama.setOptions({ linksControl: true, clickToGo: true, panControl: true, scrollwheel: true });
+          nmpzBlocker.style.display = "none";
+        } else if (mode === "nomove") {
+          panorama.setOptions({ linksControl: false, clickToGo: false, panControl: true, scrollwheel: true });
+          nmpzBlocker.style.display = "none";
+        } else {
+          panorama.setOptions({ linksControl: false, clickToGo: false, panControl: false, scrollwheel: false });
+          nmpzBlocker.style.display = "block";
+        }
+      }
+      streetViewEl.classList.remove("filter-bw", "filter-invert", "filter-blur");
+      if (filter && filter !== "none") streetViewEl.classList.add("filter-" + filter);
+    }
+
+    function pickCandidate(region) {
+      const list = region === "world"
+        ? LOCATION_POOL.filter(x => x.region !== "taiwan")
+        : LOCATION_POOL.filter(x => x.region === region);
+      const c = list[Math.floor(Math.random() * list.length)];
+      const b = c.boxes[Math.floor(Math.random() * c.boxes.length)];
+      return {
+        name: c.name,
+        lat: b[0] + Math.random() * (b[1] - b[0]),
+        lng: b[2] + Math.random() * (b[3] - b[2]),
+        scaleKm: c.mapScaleKm || (region === "world" ? 14916 : 3500)
+      };
+    }
+
+    function findRandomPanoramaAsync(region) {
+      return new Promise((resolve, reject) => {
+        function tryFind(attempt) {
+          if (attempt > 8) {
+            const fb = FALLBACK_SPOTS[Math.floor(Math.random() * FALLBACK_SPOTS.length)];
+            streetViewService.getPanorama(
+              { location: { lat: fb.lat, lng: fb.lng }, radius: 2000, source: google.maps.StreetViewSource.GOOGLE },
+              (data, status) => {
+                if (status === "OK") {
+                  resolve({
+                    panoId: data.location.pano,
+                    lat: data.location.latLng.lat(),
+                    lng: data.location.latLng.lng(),
+                    heading: Math.floor(Math.random() * 360),
+                    name: fb.name,
+                    scaleKm: 14916
+                  });
+                } else reject(status);
+              }
+            );
+            return;
+          }
+          const cand = pickCandidate(region);
+          streetViewService.getPanorama(
+            { location: { lat: cand.lat, lng: cand.lng }, radius: 8000, source: google.maps.StreetViewSource.GOOGLE },
+            (data, status) => {
+              if (status === "OK") {
+                resolve({
+                  panoId: data.location.pano,
+                  lat: data.location.latLng.lat(),
+                  lng: data.location.latLng.lng(),
+                  heading: Math.floor(Math.random() * 360),
+                  name: cand.name,
+                  scaleKm: cand.scaleKm
+                });
+              } else tryFind(attempt + 1);
+            }
+          );
+        }
+        tryFind(1);
+      });
+    }
+
+    function clearTimer() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      timerPill.classList.remove("urgent");
+    }
+
+    function showGameplayUI(isSolo) {
+      lobbyScreen.style.display = "none";
+      waitingScreen.style.display = "none";
+      finalScreen.style.display = "none";
+      topBar.style.display = "flex";
+      panoramaContainer.style.display = "block";
+      mapWrapper.style.display = "flex";
+      soloControls.style.display = isSolo ? "flex" : "none";
+      livePlayersBar.style.display = isSolo ? "none" : "flex";
+      spectatorBadge.style.display = "none";
+      google.maps.event.trigger(panorama, "resize");
+      refreshMapSize();
+    }
+
+    function backToLobby() {
+      clearTimer();
+      if (currentRoomRef) {
+        currentRoomRef.off();
+        if (currentRoomCode) {
+          db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`).remove();
+        }
+        currentRoomRef = null;
+        currentRoomCode = null;
+        currentRoomData = null;
+      }
+      appMode = "lobby";
+      topBar.style.display = "none";
+      panoramaContainer.style.display = "none";
+      mapWrapper.style.display = "none";
+      waitingScreen.style.display = "none";
+      finalScreen.style.display = "none";
+      lobbyScreen.style.display = "flex";
+      history.replaceState(null, "", location.pathname);
+    }
+
+    // =========================================================================
+    // 3. 單人模式邏輯
+    // =========================================================================
+    function startSoloGame() {
+      if (!googleReady) return openApiModal();
+      appMode = "solo";
+      showGameplayUI(true);
+      soloRound = 0;
+      soloTotalScore = 0;
+      soloHistory = [];
+      scoreDisplay.textContent = "總分: 0";
+      loadSoloRound();
+    }
+
+    async function loadSoloRound() {
+      clearTimer();
+      soloRoundFinished = false;
+      playerGuess = null;
+      roundDisplay.textContent = `回合 ${soloRound + 1} / ${SOLO_TOTAL_ROUNDS}`;
+
+      mapWrapper.classList.remove("result-view", "expanded");
+      guessBtn.style.display = "block";
+      guessBtn.disabled = true;
+      guessBtn.textContent = "請先在地圖上點選位置";
+      roundResultDiv.style.display = "none";
+      multiResultTable.style.display = "none";
+      waitHostNextMsg.style.display = "none";
+      nextRoundBtn.style.display = "block";
+      pinMapBtn.style.display = "inline-block";
+
+      clearMapOverlays();
+      const region = document.getElementById("solo-region").value;
+      guessMap.setView(region === "taiwan" ? [23.7, 121.0] : [20, 0], region === "taiwan" ? 7 : 1);
+      refreshMapSize();
+
+      loadingOverlay.style.display = "flex";
+      const token = ++soloSearchToken;
+      try {
+        const res = await findRandomPanoramaAsync(region);
+        if (token !== soloSearchToken || appMode !== "solo") return;
+        startPanoId = res.panoId;
+        soloActualLatLng = { lat: res.lat, lng: res.lng };
+        soloLocationName = res.name;
+        soloMapScaleKm = res.scaleKm;
+
+        panorama.setPano(res.panoId);
+        panorama.setPov({ heading: res.heading, pitch: 0 });
+        applyModeAndFilter(document.getElementById("solo-mode").value, document.getElementById("solo-filter").value);
+        loadingOverlay.style.display = "none";
+        startSoloTimer();
+      } catch (err) {
+        loadingOverlay.style.display = "none";
+        showError("找不到街景，請檢查 API 配額或網路。");
+      }
+    }
+
+    function startSoloTimer() {
+      clearTimer();
+      const limit = parseInt(document.getElementById("solo-timer").value, 10);
+      if (!limit) { timerPill.style.display = "none"; return; }
+      soloTimeRemaining = limit;
+      timerPill.style.display = "inline-block";
+      timerPill.textContent = `⏱ ${soloTimeRemaining}s`;
+      timerInterval = setInterval(() => {
+        soloTimeRemaining--;
+        timerPill.textContent = `⏱ ${soloTimeRemaining}s`;
+        if (soloTimeRemaining <= 10) timerPill.classList.add("urgent");
+        if (soloTimeRemaining <= 0) { clearTimer(); submitSoloGuess(true); }
+      }, 1000);
+    }
+
+    function submitSoloGuess(timedOut = false) {
+      if (soloRoundFinished) return;
+      if (!playerGuess && !timedOut) return;
+      clearTimer();
+      soloRoundFinished = true;
+
+      let distKm = 0, pts = 0;
+      const actualIcon = L.divIcon({ className: "pin-actual", iconSize: [20, 20], iconAnchor: [10, 10] });
+      resultLayers.push(L.marker([soloActualLatLng.lat, soloActualLatLng.lng], { icon: actualIcon }).addTo(guessMap));
+
+      if (playerGuess) {
+        distKm = getDistanceKm(playerGuess.lat, playerGuess.lng, soloActualLatLng.lat, soloActualLatLng.lng);
+        pts = calculateScore(distKm, soloMapScaleKm);
+        const line = L.polyline([[playerGuess.lat, playerGuess.lng], [soloActualLatLng.lat, soloActualLatLng.lng]], { color: "#0f172a", weight: 3, dashArray: "6,6" }).addTo(guessMap);
+        resultLayers.push(line);
+      }
+
+      soloTotalScore += pts;
+      scoreDisplay.textContent = `總分: ${soloTotalScore.toLocaleString()}`;
+      soloHistory.push({ name: soloLocationName, dist: playerGuess ? distKm : null, pts });
+
+      mapWrapper.classList.remove("expanded", "pinned");
+      mapWrapper.classList.add("result-view");
+      pinMapBtn.style.display = "none";
+
+      setTimeout(() => {
+        guessMap.invalidateSize();
+        if (resultLayers.length > 1) {
+          guessMap.fitBounds(resultLayers[1].getBounds(), { padding: [55, 55] });
+        } else {
+          guessMap.setView([soloActualLatLng.lat, soloActualLatLng.lng], 5);
+        }
+      }, 240);
+
+      resultTitle.textContent = `+${pts.toLocaleString()} 分`;
+      resultSubtitle.textContent = playerGuess
+        ? `距離「${soloLocationName}」目標 ${distKm < 1 ? Math.round(distKm * 1000) + " 公尺" : distKm.toFixed(1) + " 公里"}`
+        : `時間到未作答！正確位置：${soloLocationName}`;
+
+      guessBtn.style.display = "none";
+      roundResultDiv.style.display = "block";
+      nextRoundBtn.textContent = soloRound + 1 < SOLO_TOTAL_ROUNDS ? "下一回合 (空白鍵)" : "查看總結算";
+    }
+
+    // =========================================================================
+    // 4. 多人對戰邏輯 (Firebase Realtime Database)
+    // =========================================================================
+    function getMyNickname() {
+      let nick = nicknameInput.value.trim();
+      if (!nick) nick = "玩家_" + myPlayerId.slice(2, 6);
+      localStorage.setItem(STORAGE_KEY_NICK, nick);
+      return nick;
+    }
+
+    async function createRoom() {
+      if (!googleReady) return openApiModal();
+      const nick = getMyNickname();
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      const ref = db.ref("rooms/" + code);
+
+      await ref.set({
+        hostId: myPlayerId,
+        phase: "waiting",
+        roundIndex: 0,
+        settings: {
+          gameType: "classic",
+          region: "world",
+          mode: "move",
+          timer: "rush15",
+          filter: "none"
+        },
+        players: {
+          [myPlayerId]: {
+            name: nick,
+            color: PLAYER_COLORS[0],
+            score: 0,
+            hp: 6000
+          }
+        }
+      });
+
+      enterRoom(code);
+    }
+
+    async function joinRoom(code) {
+      if (!googleReady) return openApiModal();
+      code = code.trim();
+      if (code.length !== 4) return alert("請輸入 4 位數房號！");
+
+      const snap = await db.ref("rooms/" + code).once("value");
+      if (!snap.exists()) return alert("找不到這個房間！請確認房號是否正確。");
+      const data = snap.val();
+      if (data.phase !== "waiting") return alert("這個房間已經開始遊戲了！");
+
+      const players = data.players || {};
+      const colorIdx = Object.keys(players).length % PLAYER_COLORS.length;
+      await db.ref(`rooms/${code}/players/${myPlayerId}`).set({
+        name: getMyNickname(),
+        color: players[myPlayerId]?.color || PLAYER_COLORS[colorIdx],
+        score: 0,
+        hp: 6000
+      });
+
+      enterRoom(code);
+    }
+
+    function enterRoom(code) {
+      appMode = "multi";
+      currentRoomCode = code;
+      renderedStateKey = "";
+      finalizedRoundKey = "";
+      history.replaceState(null, "", `?room=${code}`);
+
+      lobbyScreen.style.display = "none";
+      waitingScreen.style.display = "flex";
+      document.getElementById("display-room-code").textContent = code;
+
+      if (currentRoomRef) currentRoomRef.off();
+      currentRoomRef = db.ref("rooms/" + code);
+      currentRoomRef.on("value", handleRoomUpdate);
+    }
+
+    function handleRoomUpdate(snapshot) {
+      const room = snapshot.val();
+      if (!room) {
+        alert("房間已關閉");
+        backToLobby();
+        return;
+      }
+      currentRoomData = room;
+      const isHost = room.hostId === myPlayerId;
+
+      // ---------- 階段 1：等待室 ----------
+      if (room.phase === "waiting") {
+        renderedStateKey = "waiting";
+        clearTimer();
+        topBar.style.display = "none";
+        panoramaContainer.style.display = "none";
+        mapWrapper.style.display = "none";
+        finalScreen.style.display = "none";
+        waitingScreen.style.display = "flex";
+
+        const s = room.settings || {};
+        ["gametype", "region", "mode", "timer", "filter"].forEach(k => {
+          const el = document.getElementById("room-" + k);
+          el.value = s[k === "gametype" ? "gameType" : k] || el.options[0].value;
+          el.disabled = !isHost;
+        });
+
+        const players = room.players || {};
+        const entries = Object.entries(players);
+        document.getElementById("player-count").textContent = entries.length;
+        const listEl = document.getElementById("waiting-player-list");
+        listEl.innerHTML = "";
+        entries.forEach(([pid, p]) => {
+          const li = document.createElement("li");
+          li.className = "player-item";
+          li.innerHTML = `
+            <span><span class="color-dot" style="background:${p.color};"></span>${escapeHtml(p.name)} ${pid === myPlayerId ? "(你)" : ""}</span>
+            <span style="font-size:12px; color:#34d399;">${pid === room.hostId ? "👑 房主" : "已就緒"}</span>
+          `;
+          listEl.appendChild(li);
+        });
+
+        document.getElementById("host-start-btn").style.display = isHost ? "block" : "none";
+        document.getElementById("guest-wait-msg").style.display = isHost ? "none" : "block";
+        return;
+      }
+
+      // ---------- 階段 2 & 3：遊玩中 / 單題結算 ----------
+      if (room.phase === "playing" || room.phase === "result") {
+        showGameplayUI(false);
+        const players = room.players || {};
+        const me = players[myPlayerId] || { score: 0, hp: 6000 };
+        const isDuels = room.settings.gameType === "duels";
+
+        roundDisplay.textContent = isDuels ? `第 ${room.roundIndex + 1} 回合` : `回合 ${room.roundIndex + 1} / 5`;
+        scoreDisplay.textContent = isDuels ? `❤️ HP: ${me.hp}` : `總分: ${me.score.toLocaleString()}`;
+        spectatorBadge.style.display = (isDuels && me.hp <= 0) ? "block" : "none";
+
+        // 更新上方所有玩家即時狀態條
+        const guesses = room.guesses || {};
+        livePlayersBar.innerHTML = "";
+        Object.entries(players).forEach(([pid, p]) => {
+          const isDead = isDuels && p.hp <= 0;
+          const locked = !!guesses[pid];
+          const pill = document.createElement("span");
+          pill.className = `live-pill ${locked ? "locked" : ""} ${isDead ? "dead" : ""}`;
+          const stat = isDuels ? `${p.hp}HP` : `${p.score}分`;
+          pill.innerHTML = `<span class="color-dot" style="background:${p.color}; width:8px; height:8px; margin-right:5px;"></span>${escapeHtml(p.name)} (${stat}) ${!isDead && room.phase === "playing" ? (locked ? "✅" : "⏳") : ""}`;
+          livePlayersBar.appendChild(pill);
+        });
+
+        const stateKey = `${room.roundIndex}_${room.phase}`;
+
+        if (room.phase === "playing") {
+          // 切換到新回合時，載入該回合街景（只執行一次）
+          if (renderedStateKey !== stateKey) {
+            renderedStateKey = stateKey;
+            multiGuessSubmitted = false;
+            playerGuess = null;
+            finalizedRoundKey = "";
+
+            mapWrapper.classList.remove("result-view", "expanded");
+            guessBtn.style.display = (isDuels && me.hp <= 0) ? "none" : "block";
+            guessBtn.disabled = true;
+            guessBtn.textContent = "請先在地圖上點選位置";
+            roundResultDiv.style.display = "none";
+            pinMapBtn.style.display = "inline-block";
+
+            clearMapOverlays();
+            const reg = room.settings.region;
+            guessMap.setView(reg === "taiwan" ? [23.7, 121.0] : [20, 0], reg === "taiwan" ? 7 : 1);
+            refreshMapSize();
+
+            const rd = room.roundData;
+            startPanoId = rd.panoId;
+            panorama.setPano(rd.panoId);
+            panorama.setPov({ heading: rd.heading, pitch: 0 });
+            applyModeAndFilter(room.settings.mode, room.settings.filter);
+            loadingOverlay.style.display = "none";
+          }
+
+          // 同步倒數計時器
+          syncMultiTimer(room);
+
+          // 房主檢查是否所有活著的玩家都猜完了
+          if (isHost) {
+            const aliveIds = Object.keys(players).filter(pid => !isDuels || players[pid].hp > 0);
+            const allGuessed = aliveIds.length > 0 && aliveIds.every(pid => !!guesses[pid]);
+            if (allGuessed) {
+              finalizeMultiRound(room);
+            }
+          }
+        } else if (room.phase === "result") {
+          clearTimer();
+          timerPill.style.display = "none";
+          if (renderedStateKey !== stateKey) {
+            renderedStateKey = stateKey;
+            renderMultiRoundResult(room);
+          }
+        }
+        return;
+      }
+
+      // ---------- 階段 4：最終總冠軍 ----------
+      if (room.phase === "finished") {
+        clearTimer();
+        timerPill.style.display = "none";
+        renderMultiFinalScreen(room);
+      }
+    }
+
+    function syncMultiTimer(room) {
+      const deadline = room.deadline;
+      if (!deadline) {
+        clearTimer();
+        timerPill.style.display = "none";
+        return;
+      }
+
+      timerPill.style.display = "inline-block";
+      if (timerInterval) clearInterval(timerInterval);
+
+      const updateTick = () => {
+        const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        timerPill.textContent = `⏱ ${sec}s`;
+        if (sec <= 10) timerPill.classList.add("urgent");
+        else timerPill.classList.remove("urgent");
+
+        if (sec <= 0) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          // 時間到：還沒鎖定的活著玩家自動送出目前圖釘（或未作答）
+          if (!multiGuessSubmitted && currentRoomData?.phase === "playing") {
+            const me = currentRoomData.players?.[myPlayerId];
+            const isDead = currentRoomData.settings.gameType === "duels" && me && me.hp <= 0;
+            if (!isDead) submitMultiGuess(true);
+          }
+          // 房主等 1 秒收集遲到封包後強制結算
+          if (currentRoomData?.hostId === myPlayerId) {
+            setTimeout(() => {
+              if (currentRoomData?.phase === "playing") finalizeMultiRound(currentRoomData);
+            }, 900);
+          }
+        }
+      };
+
+      updateTick();
+      timerInterval = setInterval(updateTick, 300);
+    }
+
+    async function hostLaunchRound(roundIdx) {
+      if (!currentRoomData || currentRoomData.hostId !== myPlayerId) return;
+      loadingOverlay.style.display = "flex";
+      const s = currentRoomData.settings;
+      const rd = await findRandomPanoramaAsync(s.region);
+
+      let deadline = null;
+      if (s.timer === "60") deadline = Date.now() + 60000;
+      else if (s.timer === "30") deadline = Date.now() + 30000;
+
+      await currentRoomRef.update({
+        phase: "playing",
+        roundIndex: roundIdx,
+        roundData: rd,
+        guesses: null,
+        roundResults: null,
+        deadline: deadline
+      });
+    }
+
+    async function submitMultiGuess(timedOut = false) {
+      if (multiGuessSubmitted || !currentRoomData || currentRoomData.phase !== "playing") return;
+      if (!playerGuess && !timedOut) return;
+
+      multiGuessSubmitted = true;
+      guessBtn.disabled = true;
+      guessBtn.textContent = "已鎖定！等待其他玩家...";
+
+      const payload = playerGuess
+        ? { lat: playerGuess.lat, lng: playerGuess.lng, missed: false }
+        : { missed: true };
+
+      await db.ref(`rooms/${currentRoomCode}/guesses/${myPlayerId}`).set(payload);
+
+      // 「首殺後剩 15 秒」模式：若還沒設 deadline，第一位送出的人觸發 15 秒倒數！
+      if (currentRoomData.settings.timer === "rush15" && !currentRoomData.deadline && !timedOut) {
+        db.ref(`rooms/${currentRoomCode}/deadline`).transaction(curr => {
+          return curr || (Date.now() + 15000);
+        });
+      }
+    }
+
+    async function finalizeMultiRound(room) {
+      const key = `${room.roundIndex}`;
+      if (finalizedRoundKey === key) return;
+      finalizedRoundKey = key;
+
+      const rd = room.roundData;
+      const players = room.players || {};
+      const guesses = room.guesses || {};
+      const isDuels = room.settings.gameType === "duels";
+
+      // 血量淘汰賽傷害倍率（越後面越痛）
+      const mult = room.roundIndex < 2 ? 1 : room.roundIndex === 2 ? 1.5 : room.roundIndex === 3 ? 2 : 2.5;
+
+      const roundResults = {};
+      let maxRoundScore = 0;
+
+      Object.entries(players).forEach(([pid, p]) => {
+        if (isDuels && p.hp <= 0) return;
+        const g = guesses[pid];
+        if (g && !g.missed) {
+          const dist = getDistanceKm(g.lat, g.lng, rd.lat, rd.lng);
+          const pts = calculateScore(dist, rd.scaleKm);
+          roundResults[pid] = { lat: g.lat, lng: g.lng, dist, pts, missed: false };
+          if (pts > maxRoundScore) maxRoundScore = pts;
+        } else {
+          roundResults[pid] = { dist: null, pts: 0, missed: true };
+        }
+      });
+
+      const playerUpdates = {};
+      Object.entries(players).forEach(([pid, p]) => {
+        const res = roundResults[pid];
+        if (!res) return;
+        if (isDuels) {
+          const dmg = Math.round((maxRoundScore - res.pts) * mult);
+          const newHp = Math.max(0, p.hp - dmg);
+          res.dmg = dmg;
+          res.newHp = newHp;
+          playerUpdates[`players/${pid}/hp`] = newHp;
+          playerUpdates[`players/${pid}/score`] = p.score + res.pts;
+        } else {
+          const newScore = p.score + res.pts;
+          res.newScore = newScore;
+          playerUpdates[`players/${pid}/score`] = newScore;
+        }
+      });
+
+      await currentRoomRef.update({
+        ...playerUpdates,
+        roundResults,
+        phase: "result",
+        deadline: null
+      });
+    }
+
+    function renderMultiRoundResult(room) {
+      const rd = room.roundData;
+      const players = room.players || {};
+      const results = room.roundResults || {};
+      const isDuels = room.settings.gameType === "duels";
+      const isHost = room.hostId === myPlayerId;
+
+      clearMapOverlays();
+      const boundsPoints = [[rd.lat, rd.lng]];
+
+      const actualIcon = L.divIcon({ className: "pin-actual", iconSize: [20, 20], iconAnchor: [10, 10] });
+      const actualMk = L.marker([rd.lat, rd.lng], { icon: actualIcon }).addTo(guessMap);
+      actualMk.bindTooltip(`🏁 正確答案 (${rd.name})`, { permanent: true, direction: "top" });
+      resultLayers.push(actualMk);
+
+      const rows = [];
+      Object.entries(results).forEach(([pid, r]) => {
+        const p = players[pid];
+        if (!p) return;
+        rows.push({ pid, name: p.name, color: p.color, ...r, totalScore: p.score, hp: p.hp });
+
+        if (!r.missed) {
+          boundsPoints.push([r.lat, r.lng]);
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="pin-dot" style="background:${p.color};"></div>`,
+            iconSize: [16, 16], iconAnchor: [8, 8]
+          });
+          const mk = L.marker([r.lat, r.lng], { icon }).addTo(guessMap);
+          mk.bindTooltip(p.name, { permanent: true, direction: "top" });
+          const line = L.polyline([[r.lat, r.lng], [rd.lat, rd.lng]], { color: p.color, weight: 2.5, dashArray: "5,5" }).addTo(guessMap);
+          resultLayers.push(mk, line);
+        }
+      });
+
+      mapWrapper.classList.remove("expanded", "pinned");
+      mapWrapper.classList.add("result-view");
+      pinMapBtn.style.display = "none";
+
+      setTimeout(() => {
+        guessMap.invalidateSize();
+        if (boundsPoints.length > 1) guessMap.fitBounds(boundsPoints, { padding: [60, 60] });
+        else guessMap.setView([rd.lat, rd.lng], 5);
+      }, 240);
+
+      rows.sort((a, b) => b.pts - a.pts);
+      multiResultTable.style.display = "table";
+      document.getElementById("multi-col-total").textContent = isDuels ? "剩餘血量" : "目前總分";
+      multiResultTbody.innerHTML = "";
+
+      rows.forEach(r => {
+        const tr = document.createElement("tr");
+        const distTxt = r.missed ? "未作答" : (r.dist < 1 ? `${Math.round(r.dist * 1000)}m` : `${r.dist.toFixed(1)}km`);
+        const rightCol = isDuels
+          ? `${r.hp} HP <span style="color:#f87171;">(-${r.dmg})</span>`
+          : `${r.totalScore.toLocaleString()}`;
+        tr.innerHTML = `
+          <td><span class="color-dot" style="background:${r.color};"></span>${escapeHtml(r.name)}</td>
+          <td>${distTxt}</td>
+          <td><b>+${r.pts}</b></td>
+          <td>${rightCol}</td>
+        `;
+        multiResultTbody.appendChild(tr);
+      });
+
+      resultTitle.textContent = `正確地點：${rd.name}`;
+      const multTxt = isDuels ? `（本題傷害倍率 x${room.roundIndex < 2 ? 1 : room.roundIndex === 2 ? 1.5 : room.roundIndex === 3 ? 2 : 2.5}）` : "";
+      resultSubtitle.textContent = isDuels ? `血量淘汰賽結算 ${multTxt}` : `第 ${room.roundIndex + 1} / 5 回合結算`;
+
+      guessBtn.style.display = "none";
+      roundResultDiv.style.display = "block";
+
+      const isGameOver = checkMultiGameOver(room);
+      nextRoundBtn.style.display = isHost ? "block" : "none";
+      waitHostNextMsg.style.display = isHost ? "none" : "block";
+      nextRoundBtn.textContent = isGameOver ? "查看最終冠軍" : "下一回合";
+    }
+
+    function checkMultiGameOver(room) {
+      const players = Object.values(room.players || {});
+      if (room.settings.gameType === "duels") {
+        if (players.length < 2) return room.roundIndex >= 4;
+        const alive = players.filter(p => p.hp > 0);
+        return alive.length <= 1;
+      }
+      return room.roundIndex >= 4;
+    }
+
+    function renderMultiFinalScreen(room) {
+      const players = Object.entries(room.players || {}).map(([pid, p]) => ({ pid, ...p }));
+      const isDuels = room.settings.gameType === "duels";
+      const isHost = room.hostId === myPlayerId;
+
+      players.sort((a, b) => isDuels ? (b.hp - a.hp || b.score - a.score) : (b.score - a.score));
+
+      document.getElementById("final-title").textContent = `🏆 冠軍：${players[0]?.name || ""}`;
+      document.getElementById("final-subtitle").textContent = isDuels ? "血量淘汰賽最終排名" : "經典積分賽最終排名";
+
+      const list = document.getElementById("round-breakdown");
+      list.innerHTML = "";
+      const medals = ["🥇", "🥈", "🥉"];
+      players.forEach((p, idx) => {
+        const li = document.createElement("li");
+        const val = isDuels ? `${p.hp} HP (總累積 ${p.score} 分)` : `${p.score.toLocaleString()} 分`;
+        li.innerHTML = `<span>${medals[idx] || `${idx + 1}.`} <span class="color-dot" style="background:${p.color};"></span>${escapeHtml(p.name)}</span><b>${val}</b>`;
+        list.appendChild(li);
+      });
+
+      const playAgainBtn = document.getElementById("play-again-btn");
+      playAgainBtn.style.display = isHost ? "block" : "none";
+      playAgainBtn.textContent = "房主再開一局 (回等待室)";
+      finalScreen.style.display = "flex";
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    // =========================================================================
+    // 5. 事件綁定
+    // =========================================================================
+    document.getElementById("go-solo-btn").addEventListener("click", startSoloGame);
+    document.getElementById("create-room-btn").addEventListener("click", createRoom);
+    document.getElementById("join-room-btn").addEventListener("click", () => {
+      joinRoom(document.getElementById("join-code-input").value);
+    });
+    document.getElementById("leave-room-btn").addEventListener("click", backToLobby);
+    document.getElementById("exit-game-btn").addEventListener("click", backToLobby);
+    document.getElementById("final-back-lobby-btn").addEventListener("click", backToLobby);
+
+        document.getElementById("copy-invite-btn").addEventListener("click", () => {
+    navigator.clipboard.writeText(currentRoomCode).then(() => {
+        const btn = document.getElementById("copy-invite-btn");
+        btn.textContent = "✅ 已複製房號！";
+        setTimeout(() => btn.textContent = "📋 複製房號", 2000);
+    });
+    });
+
+    // 房主修改等待室設定
+    ["gametype", "region", "mode", "timer", "filter"].forEach(k => {
+      document.getElementById("room-" + k).addEventListener("change", (e) => {
+        if (!currentRoomData || currentRoomData.hostId !== myPlayerId) return;
+        const field = k === "gametype" ? "gameType" : k;
+        db.ref(`rooms/${currentRoomCode}/settings/${field}`).set(e.target.value);
+      });
+    });
+
+    document.getElementById("host-start-btn").addEventListener("click", () => {
+      hostLaunchRound(0);
+    });
+
+    // 單人設定控制
+    document.getElementById("solo-region").addEventListener("change", startSoloGame);
+    document.getElementById("solo-mode").addEventListener("change", () => {
+      applyModeAndFilter(document.getElementById("solo-mode").value, document.getElementById("solo-filter").value);
+    });
+    document.getElementById("solo-filter").addEventListener("change", () => {
+      applyModeAndFilter(document.getElementById("solo-mode").value, document.getElementById("solo-filter").value);
+    });
+    document.getElementById("solo-timer").addEventListener("change", () => {
+      if (appMode === "solo" && !soloRoundFinished) startSoloTimer();
+    });
+
+    document.getElementById("reset-pos-btn").addEventListener("click", () => {
+      if (startPanoId && panorama) panorama.setPano(startPanoId);
+    });
+
+    guessBtn.addEventListener("click", () => {
+      if (appMode === "solo") submitSoloGuess(false);
+      else if (appMode === "multi") submitMultiGuess(false);
+    });
+
+    nextRoundBtn.addEventListener("click", () => {
+      if (appMode === "solo") {
+        soloRound++;
+        if (soloRound < SOLO_TOTAL_ROUNDS) loadSoloRound();
+        else {
+          document.getElementById("final-title").textContent = "遊戲結束！";
+          document.getElementById("final-subtitle").textContent = `${soloTotalScore.toLocaleString()} / 25,000 分`;
+          const list = document.getElementById("round-breakdown");
+          list.innerHTML = "";
+          soloHistory.forEach((h, i) => {
+            const li = document.createElement("li");
+            li.innerHTML = `<span>第 ${i + 1} 題：${h.name}</span><span><b>${h.pts} 分</b> (${h.dist === null ? "未作答" : h.dist.toFixed(1) + " km"})</span>`;
+            list.appendChild(li);
+          });
+          document.getElementById("play-again-btn").style.display = "block";
+          document.getElementById("play-again-btn").textContent = "再玩一局";
+          finalScreen.style.display = "flex";
+        }
+      } else if (appMode === "multi" && currentRoomData?.hostId === myPlayerId) {
+        if (checkMultiGameOver(currentRoomData)) {
+          currentRoomRef.update({ phase: "finished" });
+        } else {
+          hostLaunchRound(currentRoomData.roundIndex + 1);
+        }
+      }
+    });
+
+    document.getElementById("play-again-btn").addEventListener("click", async () => {
+      if (appMode === "solo") {
+        startSoloGame();
+      } else if (appMode === "multi" && currentRoomData?.hostId === myPlayerId) {
+        const resetPlayers = {};
+        Object.entries(currentRoomData.players || {}).forEach(([pid, p]) => {
+          resetPlayers[pid] = { ...p, score: 0, hp: 6000 };
+        });
+        await currentRoomRef.update({
+          phase: "waiting",
+          roundIndex: 0,
+          players: resetPlayers,
+          guesses: null,
+          roundResults: null,
+          roundData: null,
+          deadline: null
+        });
+      }
+    });
+
+    // 空白鍵快捷送出
+    document.addEventListener("keydown", (e) => {
+      if (e.code !== "Space") return;
+      if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+      if (apiModal.style.display === "flex" || finalScreen.style.display === "flex") return;
+
+      if (appMode === "solo") {
+        e.preventDefault();
+        if (!soloRoundFinished && playerGuess) submitSoloGuess(false);
+        else if (soloRoundFinished) nextRoundBtn.click();
+      } else if (appMode === "multi" && currentRoomData) {
+        e.preventDefault();
+        if (currentRoomData.phase === "playing" && !multiGuessSubmitted && playerGuess) submitMultiGuess(false);
+        else if (currentRoomData.phase === "result" && currentRoomData.hostId === myPlayerId) nextRoundBtn.click();
+      }
+    });
+
+    // API Key 設定視窗
+    function openApiModal() {
+      document.getElementById("api-key-input").value = localStorage.getItem(STORAGE_KEY_API) || "";
+      apiModal.style.display = "flex";
+    }
+    document.getElementById("lobby-api-btn").addEventListener("click", openApiModal);
+    document.getElementById("close-api-modal-btn").addEventListener("click", () => apiModal.style.display = "none");
+    document.getElementById("save-api-key-btn").addEventListener("click", () => {
+      const val = document.getElementById("api-key-input").value.trim();
+      if (!val) return alert("請貼上有效的 Google API Key！");
+      localStorage.setItem(STORAGE_KEY_API, val);
+      location.reload();
+    });
+
+    // 啟動檢查與網址自動帶入房號
+    window.addEventListener("DOMContentLoaded", () => {
+      nicknameInput.value = localStorage.getItem(STORAGE_KEY_NICK) || "";
+      const params = new URLSearchParams(location.search);
+      const roomParam = params.get("room");
+      if (roomParam) document.getElementById("join-code-input").value = roomParam;
+
+     const DEFAULT_GOOGLE_API_KEY = "AIzaSyCC7nvJ970Hf4uJobzksDI3EFpbeiWitOM";
+     const savedKey = localStorage.getItem(STORAGE_KEY_API) || DEFAULT_GOOGLE_API_KEY;
+      if (!savedKey) {
+        openApiModal();
+        return;
+      }
+
+      const script = document.createElement("script");
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${savedKey}&loading=async&callback=initGame`;
+      script.async = true;
+      document.body.appendChild(script);
+    });
+  </script>
+</body>
+</html>
