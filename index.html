@@ -853,38 +853,52 @@
 
     function initLeafletMap() {
       if (guessMap) return;
-      guessMap = L.map("guess-map", { center: [20, 0], zoom: 1, worldCopyJump: true });
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap",
-        maxZoom: 19
-      }).addTo(guessMap);
+        guessMap = L.map("guess-map", {
+        center: [20, 0],
+        zoom: 1,
+        minZoom: 1,
+        maxBounds: [[-85, -180], [85, 180]],
+        maxBoundsViscosity: 1.0
+    });
 
-      guessMap.on("click", function (e) {
+    // 換成國界清楚、對比度高的 Esri 世界街道圖（一樣免費免 Key）
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 19,
+        noWrap: true
+    }).addTo(guessMap);
+
+    guessMap.on("click", function (e) {
         if (appMode === "solo" && soloRoundFinished) return;
         if (appMode === "multi") {
-          if (!currentRoomData || currentRoomData.phase !== "playing" || multiGuessSubmitted) return;
-          const me = currentRoomData.players && currentRoomData.players[myPlayerId];
-          if (currentRoomData.settings.gameType === "duels" && me && me.hp <= 0) return;
+        if (!currentRoomData || currentRoomData.phase !== "playing" || multiGuessSubmitted) return;
+        const me = currentRoomData.players && currentRoomData.players[myPlayerId];
+        if (currentRoomData.settings.gameType === "duels" && me && me.hp <= 0) return;
         }
 
-        playerGuess = { lat: e.latlng.lat, lng: e.latlng.lng };
+        // 強制把經緯度鎖在標準單一地球 [-180, 180] 內，絕不會跨地球連線
+        const cleanLat = Math.max(-85, Math.min(85, e.latlng.lat));
+        const cleanLng = ((((e.latlng.lng + 180) % 360) + 360) % 360) - 180;
+        const cleanLatLng = L.latLng(cleanLat, cleanLng);
+
+        playerGuess = { lat: cleanLat, lng: cleanLng };
         const myColor = (appMode === "multi" && currentRoomData?.players?.[myPlayerId]?.color) || "#3b82f6";
 
         if (guessMarker) {
-          guessMarker.setLatLng(e.latlng);
+        guessMarker.setLatLng(cleanLatLng);
         } else {
-          const icon = L.divIcon({
+        const icon = L.divIcon({
             className: "",
             html: `<div class="pin-dot" style="background:${myColor};"></div>`,
             iconSize: [16, 16],
             iconAnchor: [8, 8]
-          });
-          guessMarker = L.marker(e.latlng, { icon }).addTo(guessMap);
+        });
+        guessMarker = L.marker(cleanLatLng, { icon }).addTo(guessMap);
         }
 
         guessBtn.disabled = false;
         guessBtn.textContent = "鎖定猜測 (空白鍵)";
-      });
+    });
 
       mapWrapper.addEventListener("mouseenter", () => {
         if (mapWrapper.classList.contains("result-view")) return;
@@ -1773,6 +1787,7 @@
       const roomParam = params.get("room");
       if (roomParam) document.getElementById("join-code-input").value = roomParam;
 
+      
      const DEFAULT_GOOGLE_API_KEY = "AIzaSyCC7nvJ970Hf4uJobzksDI3EFpbeiWitOM";
      const savedKey = localStorage.getItem(STORAGE_KEY_API) || DEFAULT_GOOGLE_API_KEY;
       if (!savedKey) {
